@@ -1,0 +1,554 @@
+/* Die App: hält Daten und Zustand, speichert, und führt aus, was die Bildschirme auslösen. */
+import { Component } from 'react'
+import { abstand, de, plus, tag, zahl } from '../kern/datum.ts'
+import { regelantwort } from '../kern/antworten.ts'
+import { entschluesseln, pwFehler, verschluesseln } from '../kern/backup.ts'
+import { termine } from '../kern/erinnerung.ts'
+import { aktuell, tagSumme, trend, ziele } from '../kern/ernaehrung.ts'
+import { lies, uebName, type Vorschau } from '../kern/import.ts'
+import { buche, frei } from '../kern/kosten.ts'
+import { pruefeDaten } from '../kern/laden.ts'
+import { ausOff, ean, merke, zuordnen } from '../kern/lebensmittel.ts'
+import { EINHEITEN, PAUSE_S, alternative, baueplan, geeignet, heutigePlan, wdh } from '../kern/plan.ts'
+import { feld, pruefeAktion, verstoss } from '../kern/pruefer.ts'
+import { sicherheit } from '../kern/sicherheit.ts'
+import { stillstand, verlauf, zielgewicht } from '../kern/steigerung.ts'
+import { leereDaten, type Aktion, type Daten, type Gegessen, type Laufend, type Lebensmittel, type Nachricht, type Rezept, type Slot } from '../kern/typen.ts'
+import { UE, type Uebung } from '../kern/uebungen.ts'
+import { Leser, NAMEN, meins, start as waageBefehle } from '../kern/waage.ts'
+import { auswerten, checkWoche, faellig } from '../kern/wochencheck.ts'
+import { DEV } from '../kern/cardio.ts'
+import { rezepte } from '../kern/rezepte.ts'
+import { fragCoach, kiPlan, kiRezept, kommentar, liesFoto } from '../ki/coach.ts'
+import { hoer, sprich, stimmen } from '../ki/eleven.ts'
+import { hoere, type Hoerer } from '../ki/mikrofon.ts'
+import { KiFehler, modelle, testeKey } from '../ki/openrouter.ts'
+import { G } from '../geraet/bruecke.ts'
+import { verkleinern, waehle } from '../geraet/bild.ts'
+import { scanne } from '../geraet/scan.ts'
+import { ansicht, type V } from './ansicht.ts'
+import { Figur3D } from './figur3d.ts'
+import { Rahmen } from './Rahmen.tsx'
+import { FIGS } from './teile.tsx'
+import { start, type Blatt, type Schirm, type U } from './zustand.ts'
+
+const fehlertext = (e: unknown): string => e instanceof KiFehler || e instanceof Error ? e.message : String(e)
+export class App extends Component<{ jetzt?: () => number }, U> {
+  jetzt = this.props.jetzt ?? Date.now
+  d: Daten = leereDaten(new Date(this.jetzt()).getFullYear())
+  state: U = start(tag(this.jetzt()))
+  v: V = {}
+  figur = new Figur3D(() => this.v.figStand, n => this.set({ msel: this.state.msel === n ? 0 : n }), () => this.set({ mErr: true }))
+  private takt = 0
+  private toastAus = 0
+  private schreibt = 0
+  private offen = false
+  private kette: Promise<unknown> = Promise.resolve()
+  private hoerer: Hoerer | null = null
+  private audio: HTMLAudioElement | null = null
+  private lauf = 0 // zählt Gespräche und Diktate, damit alte Antworten nicht mehr sprechen
+  private leser = new Leser()
+  private weg: (() => void)[] = []
+  private uhrLaeuft = false
+
+  heute = (): string => tag(this.jetzt())
+  jahr = (): number => new Date(this.jetzt()).getFullYear()
+  set = (o: Partial<U>): void => this.setState(o as U)
+  name = (id: string): string => uebName(id, this.d)
+  modus = (): 'voll' | 'kurz' | 'reise' => { const m = this.d.heuteModus; return m && m.d === this.heute() ? m.m : this.d.reise ? 'reise' : this.d.kurz ? 'kurz' : 'voll' }
+  umfeld = { d: () => this.d, buchen: (v: Daten['verbrauch']) => this.tu(d => { d.verbrauch = v }), jetzt: () => this.jetzt() }
+  ziele = () => ziele(this.d.profil, aktuell(this.d), this.jahr(), this.d.kadj)
+
+  /* ---------- Speichern ---------- */
+  tu = (f: (d: Daten) => void, sofort = false): void => {
+    f(this.d); this.offen = true; clearTimeout(this.schreibt)
+    if (sofort) this.sichere(); else this.schreibt = window.setTimeout(this.sichere, 250)
+    this.setState(s => ({ n: s.n + 1 }))
+  }
+  sichere = (): Promise<unknown> => {
+    clearTimeout(this.schreibt)
+    if (!this.offen || !this.state.bereit) return this.kette
+    this.offen = false
+    const text = JSON.stringify(this.d)
+    return this.kette = this.kette.then(() => G.sichern({ text })).then(() => { if (this.state.speicherFehler) this.set({ speicherFehler: '' }) }, () => { this.offen = true; this.set({ speicherFehler: 'Speichern klappt gerade nicht. Gib bitte Speicherplatz frei, sonst gehen neue Einträge verloren.' }) })
+  }
+  say = (t: string): void => { clearTimeout(this.toastAus); this.set({ toast: t }); this.toastAus = window.setTimeout(() => this.set({ toast: '' }), 3200) }
+
+  async componentDidMount(): Promise<void> {
+    let text: string | undefined, alt: string | undefined, vorher = ''
+    try { ({ text, alt } = await G.laden()) } catch { vorher = 'lesen' }
+    const a = text ? pruefeDaten(text) : null, b = !a && alt ? pruefeDaten(alt) : null
+    if (a || b) this.d = (a ?? b)!
+    // Beide Stände unlesbar: nichts überschreiben, bevor die Person entschieden hat
+    if (!a && !b && (text || alt || vorher)) return this.set({ vorher: 'Deine gespeicherten Daten lassen sich nicht lesen. Spiel ein Backup ein oder fang neu an.', bereit: false })
+    const s: Partial<U> = { bereit: true, screen: this.d.profil.fertig ? this.d.lauf ? 'run' : 'today' : 'onboarding' }
+    if (this.d.laufend) Object.assign(s, { screen: 'work' })
+    this.setState(s as U, () => { if (b) { this.offen = true; this.sichere(); this.say('Der letzte Stand war beschädigt. Ich habe den davor geladen.') } })
+    const da = async (e: 'zurueck' | 'wieder', f: () => void) => { const h = await G.addListener(e, f); this.weg.push(() => h.remove()) }
+    da('zurueck', this.zurueckTaste); da('wieder', this.wieder)
+    const w = await G.addListener('waage', this.waageMeldung); this.weg.push(() => w.remove())
+    document.addEventListener('visibilitychange', this.sicht); this.weg.push(() => document.removeEventListener('visibilitychange', this.sicht))
+    this.takt = window.setInterval(this.tick, 500)
+    this.schutz(); this.erinnern(); this.schluesselStand(); this.wieder()
+  }
+  componentWillUnmount(): void { clearInterval(this.takt); clearTimeout(this.toastAus); this.stille(); this.weg.forEach(f => f()) }
+  componentDidUpdate(_: unknown, v: U): void {
+    const s = this.state
+    if (v.screen !== s.screen || v.step !== s.step || v.sub !== s.sub || v.setTab !== s.setTab) document.querySelectorAll('[data-rolle]').forEach(e => { e.scrollTop = 0 })
+    if (s.screen === 'coach' && s.ct === 0 && v.n !== s.n && s.denkt !== v.denkt) document.querySelector('[data-ende]')?.scrollIntoView({ block: 'end' })
+    this.figur.male()
+  }
+  sicht = (): void => { if (document.visibilityState === 'hidden') { this.sichere(); if (this.state.live) this.auflegen('') } }
+  wieder = async (): Promise<void> => {
+    const l = this.d.laufend
+    if (l?.restEnd && l.restEnd > this.jetzt() - 6e5) { const { at } = await G.weckerStand({ id: 'pause' }).catch(() => ({ at: 0 })); if (at > l.restEnd) this.tu(d => { if (d.laufend) d.laufend.restEnd = at }) }
+    if (this.d.einst.uhr) this.uhrLesen(false)
+    this.set({ n: this.state.n + 1 })
+  }
+  private tick = (): void => {
+    const s = this.state, l = this.d.laufend, t = this.jetzt()
+    if (l?.restEnd && t >= l.restEnd) {
+      const t0 = l.restEnd, e = this.d.einst; this.tu(d => { if (d.laufend) d.laufend.restEnd = 0 })
+      if (!e.tms.lock && t - t0 < 5000 && document.visibilityState === 'visible') G.ton({ ton: e.tms.snd ? e.ton : -1, vib: e.tms.vib }).catch(() => {})
+      return
+    }
+    const kt = s.kt.filter(k => k.end > t), tag1 = this.heute()
+    if (kt.length < s.kt.length) { this.say(s.kt.find(k => k.end <= t)!.l + ' ist fertig'); return this.set({ kt }) }
+    if (s.live) this.setState(x => ({ ls: Math.floor((t - this.liveAb) / 1000), n: x.n + 1 }))
+    else if (l?.restEnd || kt.length || (this.d.lauf && s.screen === 'run')) this.setState(x => ({ n: x.n + 1 }))
+    else if (tag1 !== this.tagJetzt) { this.tagJetzt = tag1; this.set({ tag: tag1, day: 6 }) }
+  }
+  private tagJetzt = this.heute()
+  private liveAb = 0
+
+  /* ---------- Wege ---------- */
+  geh = (screen: Schirm, more: Partial<U> = {}): void => { this.stille(); this.set({ screen, sheet: null, addTo: null, live: false, tk: 'idle', ...more }) }
+  zurueck = (): void => {
+    const s = this.state
+    if (s.sheet === 'waage') { G.waageStopp().catch(() => {}); return this.set({ sheet: null }) }
+    if (s.sheet === 'recipes' && s.rec) return this.set({ rec: null })
+    if (s.sheet === 'newrec' && s.back) return this.set({ sheet: 'prep', back: false, addTo: null })
+    if (s.sheet === 'newrec') return this.set({ sheet: 'recipes', rec: null, addTo: null })
+    if (s.sheet === 'cook') return this.set({ sheet: 'recipes' })
+    if (s.addTo && s.sheet) return this.set({ sheet: 'newrec', addTo: null })
+    if (s.sheet) return this.set({ sheet: null, addTo: null, bk: { ...s.bk, p: '', p2: '', roh: '', f: '' } })
+    if (s.screen === 'onboarding') return s.step ? this.set({ step: s.step - 1 }) : this.d.profil.fertig ? this.geh('settings') : undefined
+    if (s.screen === 'talk') { this.stille(); return this.geh(s.from) }
+    if (s.screen === 'check') { this.diktatAus(); return this.geh('coach', { ct: 1 }) }
+    if (s.screen === 'run') return this.geh('plan', { kind: 1 })
+    this.geh('today')
+  }
+  zurueckTaste = (): void => { const s = this.state; if (!s.sheet && (s.screen === 'today' || (s.screen === 'onboarding' && !s.step && !this.d.profil.fertig))) { this.sichere(); G.hinaus() } else this.zurueck() }
+
+  /* ---------- Einrichtung ---------- */
+  startgewicht = (kg: number): void => this.tu(d => { d.profil.kg = kg })
+  private planSchluessel = ''
+  eingerichtet = (): void => {
+    const erst = !this.d.profil.fertig, h = this.heute(), g = this.ziele(), alt = this.planSchluessel, neu = this.planKey()
+    this.tu(d => {
+      const p = d.profil
+      if (g.ed && p.goal !== 3) p.goal = 3
+      if (erst) { if (!d.gewicht.length && !g.ed) d.gewicht.push({ d: h, w: p.kg, at: this.jetzt(), src: 'hand' }); p.start = h; p.startKg = aktuell(d) }
+      if (erst || !d.plan.A.length || (alt && alt !== neu)) { d.plan = baueplan(p, new Set(d.workouts.flatMap(w => w.entries.map(e => e.id)))); d.vorschlag = null }
+      if (!erst && alt && alt.split('#')[0] !== neu.split('#')[0]) { p.start = h; p.startKg = aktuell(d); d.kadj = 0; d.kadjAm = '' }
+      p.fertig = true
+    }, true)
+    this.geh('today', { step: 0 }); this.erinnern(); this.schutz()
+    if (erst) G.weckerErlaubt().catch(() => {})
+  }
+  private planKey = () => { const p = this.d.profil; return `${p.goal},${p.wks}#${JSON.stringify([p.gear, p.dislikes, p.exp, p.dur, p.fokus])}` }
+  neuEinrichten = (): void => { this.planSchluessel = this.planKey(); this.geh('onboarding', { step: 1 }) }
+
+  /* ---------- Training ---------- */
+  trainingStart = (): void => {
+    if (this.d.laufend) return this.geh('work')
+    if (this.ziele().lock) return this.say('Erst die ärztliche Freigabe bestätigen')
+    const unit = this.state.unit ?? this.d.naechste, modus = this.modus(), plan = heutigePlan(this.d, unit, modus), h = this.heute()
+    if (!plan.length) return this.say('Für heute bleibt keine passende Übung übrig')
+    const sets = plan.map(x => { const z = zielgewicht(x, this.d, h), v = verlauf(this.d.workouts, x.id), l = v[v.length - 1]?.sets; return Array.from({ length: x.s }, (_, j) => ({ w: z.w, r: z.grund === 'gleich' && l?.[j] ? Math.max(x.lo, Math.min(x.hi, l[j].r + 1)) : x.lo, done: false, rir: null })) })
+    this.tu(d => { d.laufend = { unit, modus, start: this.jetzt(), ex: 0, plan, sets, warm: modus !== 'reise', restEnd: 0, px: {}, note: '' } }, true)
+    this.geh('work', { rir: null }); this.wach(true)
+  }
+  wach = (an: boolean): void => { G.wach({ an }).catch(() => {}) }
+  inEinheit = (f: (l: Laufend) => void): void => this.tu(d => { if (d.laufend) f(d.laufend) }, true)
+  pause = (l: Laufend): number => this.d.einst.pm ? this.d.einst.restDef : PAUSE_S[l.plan[l.ex].art] + (l.px[l.ex] ?? 0)
+  pauseAb = (sek: number): void => {
+    const e = this.d.einst, l = this.d.laufend
+    if (!l) return
+    const at = this.jetzt() + sek * 1000, i = l.sets[l.ex].findIndex(s => !s.done), n = i >= 0 ? `${this.name(l.plan[l.ex].id)}, Satz ${i + 1}` : l.plan[l.ex + 1] ? this.name(l.plan[l.ex + 1].id) : 'Letzter Satz geschafft'
+    this.inEinheit(x => { x.restEnd = sek > 0 ? at : 0 })
+    if (sek <= 0) G.weckerWeg({ id: 'pause' }).catch(() => {})
+    else if (e.tms.lock) G.wecker({ id: 'pause', at, titel: 'Pause vorbei', text: n, ton: e.tms.snd ? e.ton : -1, vib: e.tms.vib, knoepfe: true }).catch(() => this.say('Der Alarm bei gesperrtem Handy braucht die Berechtigung „Wecker“'))
+  }
+  abhaken = (j: number): void => {
+    const l = this.d.laufend!, s = l.sets[l.ex][j]
+    if (s.done) { this.inEinheit(x => { x.sets[x.ex][j].done = false; x.sets[x.ex][j].rir = null }); this.pauseAb(0); return this.set({ rir: null }) }
+    this.inEinheit(x => { x.sets[x.ex][j].done = true; x.note = '' }); this.set({ rir: j }); this.pauseAb(this.pause(l))
+  }
+  reserve = (i: number): void => {
+    const j = this.state.rir, l = this.d.laufend
+    if (j === null || !l) return
+    const x = l.plan[l.ex], u = UE[x.id], inc = u?.inc ?? 0, mehr = l.sets[l.ex].some((q, k) => k > j && !q.done), d = i === 3 ? inc : i === 0 ? -inc : 0, laenger = i === 0 && mehr && !this.d.einst.pm && !l.px[l.ex], kg = de(inc, 1) + ' kg'
+    this.inEinheit(o => {
+      o.sets[o.ex][j].rir = [0, 2, 3, 4][i]
+      o.sets[o.ex].forEach((q, k) => { if (k > j && !q.done) q.w = Math.max(u?.min ?? 0, Math.round((q.w + d) * 100) / 100) })
+      if (laenger) { o.px[o.ex] = 30 }
+      o.note = d && mehr ? (d > 0 ? `Das war leicht. Die nächsten Sätze haben ${kg} mehr.` : `Das war am Limit. Die nächsten Sätze haben ${kg} weniger${laenger ? ', und du bekommst 30 Sekunden mehr Pause.' : '.'}`) : !inc ? (i === 3 ? 'Das war leicht. Mach die nächsten Wiederholungen langsamer.' : 'Passt. Weiter so.') : i === 3 ? 'Das war leicht. Beim nächsten Mal wird es schwerer.' : i === 0 ? 'Das war am Limit. Gut, dass es der letzte Satz war.' : 'Passt genau. Das Gewicht bleibt.'
+    })
+    if (laenger && l.restEnd) this.pauseAb((l.restEnd - this.jetzt()) / 1000 + 30)
+    this.set({ rir: null })
+  }
+  tausche = (): void => {
+    const i = this.state.info
+    if (!i) return
+    const p = this.d.profil, reihe = i.work ? this.d.laufend!.plan : this.d.plan[i.e!], u = alternative(i.x.id, p, reihe.map(x => x.id), this.d.off)
+    if (!u) return
+    const [lo, hi] = wdh(u.art, p.goal), n: Slot = { id: u.id, s: i.x.s, lo, hi, art: u.art }
+    if (i.work) this.inEinheit(l => { const w = zielgewicht(n, this.d, this.heute()).w; l.plan[i.i] = n; l.sets[i.i] = l.sets[i.i].map(() => ({ w, r: lo, done: false, rir: null })) })
+    else this.tu(d => { const k = d.plan[i.e!].findIndex(x => x.id === i.x.id); if (k >= 0) d.plan[i.e!][k] = { ...n, s: d.plan[i.e!][k].s } })
+    this.set({ sheet: null }); this.say('Getauscht gegen ' + u.n + (i.work ? ', nur für heute' : ''))
+  }
+  fertigTrainiert = (): void => {
+    const l = this.d.laufend
+    if (!l) return
+    const alle = l.sets.flat(), done = alle.filter(s => s.done), h = tag(l.start), next = { A: 'B', B: 'C', C: 'A' } as const, neu: string[] = []
+    this.tu(d => {
+      if (done.length) {
+        d.workouts.push({ d: h, start: l.start, end: this.jetzt(), unit: l.unit, modus: l.modus, entries: l.plan.map((x, i) => ({ id: x.id, sets: l.sets[i].filter(s => s.done) })).filter(e => e.sets.length) })
+        if (l.unit === d.naechste) d.naechste = next[l.unit]
+        // Kleines macht die App selbst, protokolliert und rückgängig
+        for (const x of l.plan) {
+          if (!d.workouts[d.workouts.length - 1].entries.some(e => e.id === x.id)) continue
+          delete d.fest[x.id]
+          const z = zielgewicht(x, d, this.heute())
+          if ((z.grund === 'hoch' || z.grund === 'runter') && z.w !== z.alt) { const t = `${this.name(x.id)}: ${de(z.alt, 1)} auf ${de(z.w, 1)} kg.`; d.anpassungen.unshift({ at: this.jetzt() + neu.length, t: t + ' ' + z.text, id: x.id, altW: z.alt, neuW: z.w }); neu.push(t) }
+        }
+        d.anpassungen = d.anpassungen.slice(0, 60)
+        // Großes nur als Vorschlag
+        if (!d.vorschlag) for (const e of EINHEITEN) for (const x of d.plan[e]) {
+          const u: Uebung | null = !d.vorschlag && stillstand(d.workouts, x.id) && !d.abgelehnt.includes(x.id) ? alternative(x.id, d.profil, d.plan[e].map(q => q.id), d.off) : null
+          if (u) d.vorschlag = { typ: 'tausch', einheit: e, alt: x.id, neu: u.id, grund: `${this.name(x.id)} steht seit drei Einheiten auf der Stelle. Eine ähnliche Übung setzt einen neuen Reiz.` }
+        }
+        d.heuteModus = null
+      }
+      d.laufend = null
+    }, true)
+    G.weckerWeg({ id: 'pause' }).catch(() => {}); this.wach(false)
+    if (!done.length) { this.geh('today'); return this.say('Kein Satz abgehakt, nichts gespeichert') }
+    this.set({ screen: 'done', sheet: null, rir: null, unit: null, fertig: { unit: l.unit, done: done.length, all: alle.length, kg: done.reduce((q, x) => q + x.w * x.r, 0), text: neu.length ? 'Nächstes Mal: ' + neu.join(' ') : done.length === alle.length ? 'Alle Sätze geschafft. Die App steigert, sobald du überall die obere Wiederholungszahl erreichst.' : 'Offene Sätze zählen nicht als Rückschritt. Die Gewichte bleiben gleich.' } })
+    if (this.d.einst.rd === 2 && this.d.einst.rm.on && faellig(this.d, this.heute())) G.erinnern({ at: [this.jetzt() + 15 * 6e4, ...(this.d.einst.rm.again ? [this.jetzt() + 24 * 36e5] : [])], titel: 'Zeit für deinen Wochen-Check', text: 'Keine zwei Minuten, dann steht deine nächste Woche.' }).catch(() => {})
+  }
+  rueckgaengig = (at: number, id: string): void => { const a = this.d.anpassungen.find(x => x.at === at); if (!a || a.altW === undefined) return; this.tu(d => { d.fest[id] = { w: a.altW!, n: verlauf(d.workouts, id).length }; d.anpassungen = d.anpassungen.filter(x => x.at !== at) }, true); this.say(this.name(id) + ' wieder auf ' + de(a.altW, 1) + ' kg') }
+
+  planNeu = (): void => {
+    if (this.ziele().lock) return this.say('Erst die ärztliche Freigabe bestätigen')
+    const ki = this.state.keys.or && frei(this.d, 'T') > 0
+    this.set({ sheet: 'frage', fr: { titel: 'Plan neu erstellen', cta: 'Vorschlag erstellen', t: 'Ich baue die Einheiten A, B und C neu, aus deinen Geräten, Vorlieben und dem Verlauf. ' + (ki ? 'Die KI verfeinert den Regelplan, die App prüft jede Übung. ' : 'Ohne KI-Schlüssel nach festen Regeln. ') + 'Es ändert sich erst etwas, wenn du den Vorschlag annimmst.', ja: async () => {
+      const regel = baueplan(this.d.profil, new Set(this.d.workouts.flatMap(w => w.entries.map(e => e.id))))
+      let plan = regel, grund = 'Neu nach den festen Regeln gebaut.'
+      this.geh('coach', { ct: 0, denkt: true })
+      if (ki) try { ({ plan, grund } = await kiPlan(this.umfeld, regel)) } catch (e) { grund += ' Die KI konnte nicht helfen: ' + fehlertext(e) }
+      this.tu(d => { d.vorschlag = { typ: 'plan', plan, grund } }, true); this.set({ denkt: false })
+    } } })
+  }
+  aktTitel = (a: Aktion): string => {
+    switch (a.typ) {
+      case 'tausch': return `${this.name(a.neu)} statt ${this.name(a.alt)} in Einheit ${a.einheit}`
+      case 'saetze': return `${this.name(a.id)}: ${a.s} Sätze in Einheit ${a.einheit}`
+      case 'kurz': return 'Heute die Kurzversion'
+      case 'reise': return 'Heute die Reiseversion'
+      case 'kalorien': return `Kalorienziel ${a.delta > 0 ? '+' : '−'}${Math.abs(a.delta)} kcal`
+      case 'rezepte': return 'Passende Rezepte zeigen'
+      case 'plan': return EINHEITEN.map(e => `${e}: ${a.plan[e].map(x => this.name(x.id)).join(', ')}`).join('. ')
+    }
+  }
+  ausfuehren = (a: Aktion): boolean => {
+    if (a.typ === 'rezepte') { this.geh('food', { sheet: 'recipes', rec: null, rt: 1, tag: this.heute() }); return true }
+    if (a.typ !== 'plan') { const u = pruefeAktion(a, this.d, this.jahr()); if (!u.ok) { this.say(u.warum); return false } }
+    else { const ok = new Set(geeignet(this.d.profil, this.d.off).map(u => u.id)); if (this.ziele().lock || EINHEITEN.some(e => a.plan[e].some(x => !ok.has(x.id)))) { this.say('Der Vorschlag passt nicht mehr zu deinen Angaben'); return false } }
+    const h = this.heute()
+    this.tu(d => {
+      if (a.typ === 'tausch') { const u = UE[a.neu], [lo, hi] = wdh(u.art, d.profil.goal); d.plan[a.einheit] = d.plan[a.einheit].map(x => x.id === a.alt ? { id: a.neu, s: x.s, lo, hi, art: u.art } : x) }
+      if (a.typ === 'saetze') d.plan[a.einheit] = d.plan[a.einheit].map(x => x.id === a.id ? { ...x, s: a.s } : x)
+      if (a.typ === 'kurz' || a.typ === 'reise') d.heuteModus = { d: h, m: a.typ }
+      if (a.typ === 'kalorien') { d.kadj += a.delta; d.kadjAm = h }
+      if (a.typ === 'plan') { d.plan = a.plan; d.kiPlanAm = h }
+    }, true)
+    this.say(a.typ === 'plan' ? 'Dein neuer Plan steht' : a.typ === 'kurz' || a.typ === 'reise' ? 'Für heute eingestellt' : 'Übernommen'); return true
+  }
+
+  /* ---------- Cardio ---------- */
+  laufZeit = (): number => { const l = this.d.lauf; return l ? Math.max(0, Math.floor(((l.seit || this.jetzt()) - l.start - l.pause) / 1000)) : 0 }
+  laufStart = (): void => { if (this.ziele().lock) return; if (this.d.lauf) return this.geh('run'); const s = this.state; this.tu(d => { d.lauf = { dev: d.einst.dev, sty: s.sty, min: s.cmin, start: this.jetzt(), pause: 0, seit: 0 } }, true); this.wach(true); this.geh('run') }
+  laufEnde = (r: string): void => {
+    const l = this.d.lauf
+    if (!l) return
+    const m = Math.round(Math.min(this.laufZeit(), 6 * 3600) / 60), d1 = tag(l.start)
+    this.tu(d => { if (m > 0) d.cardio.push({ d: d1, at: l.start, dev: DEV[l.dev], m, r }); d.lauf = null }, true); this.wach(false)
+    if (m > 0) { this.geh('stats', { sub: 2 }); this.say(m + ' min gespeichert') } else { this.geh('plan', { kind: 1 }); this.say('Unter einer Minute, nicht gespeichert') }
+  }
+
+  /* ---------- Gewicht, Waage, Uhr ---------- */
+  gewichtAuf = (): void => { const w = this.d.gewicht.find(x => x.d === this.heute())?.w ?? aktuell(this.d); this.set({ sheet: 'gewicht', gw: de(w, 1) }) }
+  wiege = (w: number, src: 'hand' | 'waage'): void => {
+    if (!(w >= 30 && w <= 300)) return this.say('Bitte ein Gewicht zwischen 30 und 300 kg')
+    const h = this.heute(); this.tu(d => { d.gewicht = d.gewicht.filter(x => x.d !== h); d.gewicht.push({ d: h, w: Math.round(w * 100) / 100, at: this.jetzt(), src }) }, true)
+    this.set({ sheet: null }); this.say(de(w, 1) + ' kg gespeichert')
+  }
+  waageAuf = (): void => this.set({ sheet: 'waage', waage: { s: 'neu', kg: null, t: 'Stell die Runstar R5 auf einen harten Boden, schalte Bluetooth ein und tippe auf „Messung starten“. Dann barfuß drauf und still stehen. Die Hersteller-App muss geschlossen sein.' } })
+  waageStart = async (): Promise<void> => {
+    const p = this.d.profil; this.leser = new Leser(); this.set({ waage: { s: 'sucht', kg: null, t: 'Ich suche die Waage. Stell dich jetzt drauf, damit sie aufwacht.' } })
+    try { await G.waageStart({ namen: NAMEN, befehle: waageBefehle(!p.sex, this.jahr() - p.jahr, p.cm, new Date(this.jetzt())) }) } catch (e) { this.set({ waage: { s: 'neu', kg: null, t: fehlertext(e) } }) }
+  }
+  waageMeldung = (m: { art: string; hex?: string; text?: string }): void => {
+    const w = this.state.waage
+    if (this.state.sheet !== 'waage' || w.s === 'frage' || w.s === 'ende') return
+    if (m.art === 'verbunden') return this.set({ waage: { ...w, t: 'Verbunden. Bleib ruhig stehen.' } })
+    if (m.art === 'fehler') return this.set({ waage: { s: 'neu', kg: null, t: m.text || 'Die Waage hat sich nicht gemeldet.' } })
+    if (m.art !== 'daten' || !m.hex) return
+    const x = this.leser.lies(m.hex)
+    if (!x) return
+    if (!x.fertig) return this.set({ waage: { ...w, kg: x.kg } })
+    G.waageStopp().catch(() => {})
+    const t = trend(this.d.gewicht), l = t.length ? t[t.length - 1] : null
+    if (l && abstand(l.d, this.heute()) <= 30 && meins(x.kg, l.w)) { this.set({ waage: { s: 'ende', kg: x.kg, t: '' } }); return this.wiege(x.kg, 'waage') }
+    this.set({ waage: { s: 'frage', kg: x.kg, t: 'Das weicht von deinem letzten Wert ab. Ist die Messung von dir?' } })
+  }
+  uhrLesen = async (laut: boolean): Promise<void> => {
+    if (this.uhrLaeuft) return
+    this.uhrLaeuft = true
+    try {
+      const r = await G.uhr({ seit: plus(this.heute(), -35) }); this.set({ uhr: r.da && r.erlaubt })
+      if (!r.da) { if (laut) this.say('Auf diesem Handy fehlt Health Connect') } else if (!r.erlaubt) { if (laut) this.say('Ohne deine Freigabe in Health Connect geht es nicht') } else {
+        this.tu(d => { d.einst.uhr = true; for (const x of r.tage) { if (x.schlaf && x.schlaf > 1 && x.schlaf < 20) d.schlaf[x.d] = Math.round(x.schlaf * 4) / 4; if (x.rhr || x.hrv) d.vitals[x.d] = { ...(x.rhr ? { rhr: Math.round(x.rhr) } : {}), ...(x.hrv ? { hrv: Math.round(x.hrv) } : {}) } } })
+        if (laut) this.say(r.tage.length ? 'Uhr verbunden' : 'Verbunden, aber noch ohne Daten')
+      }
+    } catch { if (laut) this.say('Health Connect antwortet nicht') } finally { this.uhrLaeuft = false }
+  }
+  uhrVerbinden = async (): Promise<void> => { if (this.d.einst.uhr) { this.tu(d => { d.einst.uhr = false; d.vitals = {} }); this.set({ uhr: false }); return this.say('Uhr getrennt') } try { await G.uhrErlauben() } catch { /* meldet uhrLesen */ } this.uhrLesen(true) }
+
+  /* ---------- Essen ---------- */
+  trage = (l: Gegessen[], quelle?: Lebensmittel): void => {
+    const s = this.state
+    this.tu(d => { const t = d.essen[s.tag] ??= {}; (t[s.meal] ??= []).push(...l); if (quelle) d.zuletzt = merke(d.zuletzt, quelle) }, true)
+    this.geh('food', { tag: s.tag }); this.say('In ' + s.meal + ' eingetragen')
+  }
+  menge = (x: Lebensmittel, g?: number): void => this.set({ sheet: 'amount', am: { x, g: de(g ?? x.port?.[0]?.[1] ?? 100, 1) } })
+  code = async (roh: string): Promise<void> => {
+    const c = ean(roh)
+    if (!c) return this.set({ scanT: 'Das ist kein gültiger Strichcode. Er hat 8, 12 oder 13 Ziffern, prüf bitte die Zahlen.' })
+    const da = [...this.d.eigen, ...this.d.zuletzt].find(x => x.ean === c)
+    if (da) return this.menge(da)
+    this.set({ scanT: 'Ich schlage nach …' })
+    try {
+      const r = await G.netz({ ziel: 'off/produkt', pfad: c }), o = feld(JSON.parse(r.text || '{}')), x = r.status === 200 ? ausOff({ ...feld(o.product), code: c }) : null
+      if (this.state.sheet !== 'scan') return
+      if (x) return this.menge(x)
+      if (r.status !== 200 && r.status !== 404) throw Error()
+      this.eigenAuf(c, 'Dieses Produkt fehlt in der Datenbank oder ist unvollständig. Fotografier die Nährwerttabelle oder tippe die Werte ab, dann kennt die App es ab jetzt.')
+    } catch { if (this.state.sheet === 'scan') this.set({ scanT: 'Keine Verbindung zu Open Food Facts. Schon einmal gescannte Produkte gehen auch offline.' }) }
+  }
+  scannen = async (): Promise<void> => { try { const c = await scanne(); if (c) this.code(c) } catch (e) { this.set({ scanT: fehlertext(e) }) } }
+  offSuche = async (): Promise<void> => {
+    const q = this.state.query.trim()
+    if (q.length < 3 || this.state.off.laeuft) return
+    this.set({ off: { q, res: [], info: 'Ich suche …', laeuft: true } })
+    let res: Lebensmittel[] = [], info = ''
+    try { const r = await G.netz({ ziel: 'off/suche', pfad: q }); if (r.status !== 200) throw Error(); const o = feld(JSON.parse(r.text)); res = (Array.isArray(o.products) ? o.products : Array.isArray(o.hits) ? o.hits : []).map(ausOff).filter(x => !!x).slice(0, 15); info = res.length ? 'Quelle: Open Food Facts. Von Freiwilligen gepflegt, bitte mit der Packung vergleichen.' : 'Nichts gefunden.' } catch { info = 'Open Food Facts antwortet gerade nicht.' }
+    this.set({ off: { q, res, info, laeuft: false } })
+  }
+  eigenAuf = (c = '', info = ''): void => this.set({ sheet: 'eigen', eg: { n: c ? '' : this.state.query.trim(), k: '', p: '', c: '', f: '', ean: c, info, liest: false } })
+  eigenSpeichern = (): void => {
+    const e = this.state.eg, x: Lebensmittel = { n: e.n.trim(), id: 'eigen' + this.jetzt(), q: 'eigen', k: zahl(e.k), p: zahl(e.p), c: zahl(e.c), f: zahl(e.f), ...(e.ean ? { ean: e.ean } : {}) }
+    this.tu(d => { d.eigen = [x, ...d.eigen.filter(y => y.n !== x.n)] }, true); this.menge(x)
+  }
+  private async foto(kamera: boolean): Promise<string | null> { const f = await waehle('image/*', kamera); if (!f) return null; if (f.size > 40e6) throw Error('Das Bild ist zu groß.'); try { return await verkleinern(f) } catch { throw Error('Dieses Bildformat kann ich nicht lesen.') } }
+  etikett = async (): Promise<void> => {
+    const up = (o: Partial<U['eg']>) => this.set({ eg: { ...this.state.eg, ...o } })
+    try { const b = await this.foto(true); if (!b) return; up({ liest: true, info: '' }); const r = await liesFoto(this.umfeld, b); if (r.art !== 'etikett') return up({ liest: false, info: 'Auf dem Foto erkenne ich keine Nährwerttabelle.' }); up({ liest: false, n: this.state.eg.n || r.n, k: String(r.per.k), p: de(r.per.p, 1), c: de(r.per.c, 1), f: de(r.per.f, 1), info: 'Vom Foto gelesen. Bitte mit der Packung vergleichen.' }) } catch (e) { up({ liest: false, info: fehlertext(e) }) }
+  }
+  tellerfoto = async (kamera: boolean): Promise<void> => {
+    try {
+      const b = await this.foto(kamera)
+      if (!b) return
+      this.set({ bild: b, foto: null, fotoIt: [], fotoL: 'Ich schaue mir dein Essen an …' })
+      const r = await liesFoto(this.umfeld, b)
+      if (this.state.bild !== b) return
+      if (r.art !== 'essen' && r.art !== 'rezept') return this.set({ fotoL: r.art === 'etikett' ? 'Das ist eine Nährwerttabelle. Leg das Produkt unter Suchen, Selbst anlegen an.' : 'Darauf erkenne ich kein Essen. Versuch es mit einem anderen Foto.' })
+      this.set({ foto: r, fotoL: '', fotoIt: r.it.map(i => { const z = zuordnen(i.n, i.g, this.d); return { ...z, sicher: z.sicher && i.sicher } }) })
+    } catch (e) { this.set({ fotoL: fehlertext(e) }) }
+  }
+  rezeptfoto = async (): Promise<void> => {
+    try { const b = await this.foto(true); if (!b) return; this.set({ shotL: true }); const r = await liesFoto(this.umfeld, b); if (!r.it.length) throw Error('Auf dem Foto erkenne ich kein Rezept.'); this.set({ shotL: false, nr: { ...this.state.nr, n: this.state.nr.n.trim() || r.n, por: r.por, it: r.it.map(i => { const z = zuordnen(i.n, i.g, this.d); return { ...z, sicher: z.sicher && i.sicher } }), shot: true } }) } catch (e) { this.set({ shotL: false }); this.say(fehlertext(e)) }
+  }
+  private kocht = false
+  rezeptKi = async (): Promise<void> => {
+    const s = this.state, g = this.ziele()
+    if (s.kiL || this.kocht) return
+    if (!s.keys.or) return this.set({ kiF: 'Dafür braucht die App deinen OpenRouter-Schlüssel. Du gibst ihn unter Profil, KI ein.' })
+    this.kocht = true; this.set({ kiL: true, kiF: '' })
+    try {
+      const anteil = { 'Frühstück': .25, Mittagessen: .35, Abendessen: .35, Snacks: .12 }[s.meal], rest = Math.max(0, g.k - tagSumme(this.d, s.tag).k), k = Math.round(Math.min(Math.max(rest, g.k * .12), g.k * anteil) / 10) * 10
+      const r = await kiRezept(this.umfeld, { mahlzeit: s.meal, zeit: ['egal', 'höchstens 20 Minuten', '21 bis 40 Minuten', 'über 40 Minuten'][s.tf], wunsch: s.wish, kcal: k, protein: Math.round(g.p * anteil), nicht: [...s.ki.map(x => x.n), ...rezepte(this.d.profil).map(x => x.n)] })
+      const it = r.it.map(i => zuordnen(i.n, i.g, this.d)).map(z => verstoss(z.n, this.d.profil) ? { ...z, sicher: false } : z), x: Rezept = { id: -this.jetzt(), n: r.n, por: r.por, it, st: r.st, min: r.min, ki: true }
+      this.setState(q => ({ kiL: false, ki: [x, ...q.ki].slice(0, 12), ...(q.sheet === 'recipes' && !q.rec ? { rec: x, pers: 1 } : {}) }) as U)
+    } catch (e) { this.set({ kiL: false, kiF: fehlertext(e) }) }
+    this.kocht = false
+  }
+  kochTimer = (l: string, min: number): void => { const at = this.jetzt() + min * 6e4, e = this.d.einst; this.set({ kt: [...this.state.kt, { l, end: at }] }); G.wecker({ id: 'koch-' + l, at, titel: l + ' ist fertig', text: this.state.rec?.n ?? 'Kochen', ton: e.tms.snd ? e.ton : -1, vib: e.tms.vib }).catch(() => {}) }
+  kochTimerWeg = (l: string): void => { this.set({ kt: this.state.kt.filter(x => x.l !== l) }); G.weckerWeg({ id: 'koch-' + l }).catch(() => {}) }
+
+  /* ---------- Coach ---------- */
+  private schreib = (m: Omit<Nachricht, 'at'>): void => this.tu(d => { d.chat = [...d.chat, { ...m, at: this.jetzt() }].slice(-200) }, true)
+  /** Eine Frage, eine geprüfte Antwort. Feste Sicherheitstexte zuerst, dann KI, sonst Regeln. */
+  antworte = async (q: string, bild?: string, kurz = false): Promise<{ t: string; src?: string; tag?: string; akt?: Aktion | null }> => {
+    const fest = sicherheit(q)
+    if (fest) return { t: fest.text, tag: 'Fester Sicherheitshinweis' }
+    const h = this.heute(), j = this.jahr()
+    if (!this.state.keys.or) return regelantwort(q, this.d, h, j) ?? { t: 'Darauf kann ich ohne KI nicht antworten. Trag unter Profil, KI deinen OpenRouter-Schlüssel ein, dann reden wir richtig. Plan, Training und Essen laufen auch so.', tag: '' }
+    try {
+      const r = await fragCoach(this.umfeld, q, bild, kurz)
+      if (r.merken.length) this.tu(d => { for (const t of r.merken) if (!d.akte.some(m => m.t === t)) d.akte = [{ t, at: this.jetzt() }, ...d.akte].slice(0, 40) })
+      return { t: r.text, src: r.src, tag: r.tag, akt: r.akt }
+    } catch (e) { const r = bild ? null : regelantwort(q, this.d, h, j), f = fehlertext(e); return r ? { ...r, tag: `${r.tag}, ohne KI: ${f}` } : { t: f, tag: '' } }
+  }
+  private belegt = false
+  frag = async (q: string): Promise<void> => {
+    if (this.belegt || this.state.denkt || !q.trim()) return
+    this.belegt = true // sofort, nicht erst nach dem Neuzeichnen: sonst zahlt ein Doppeltipp doppelt
+    this.schreib({ me: true, t: q.trim().slice(0, 1200) }); this.set({ draft: '', denkt: true })
+    const a = await this.antworte(q.trim().slice(0, 1200)); this.belegt = false; this.schreib({ me: false, ...a }); this.set({ denkt: false })
+  }
+  spaeter = (): void => { const h = this.heute(), x = new Date(this.jetzt()); let morgen = false; x.setHours(18, 0, 0, 0); if (x.getTime() < this.jetzt() + 3e5) { x.setDate(x.getDate() + 1); x.setHours(9, 0, 0, 0); morgen = true } this.set({ later: h }); G.wecker({ id: 'check', at: x.getTime(), titel: 'Zeit für deinen Wochen-Check', text: 'Keine zwei Minuten, dann steht deine nächste Woche.', ton: -1, vib: false }).catch(() => {}); this.say(morgen ? 'Ich erinnere dich morgen um 9:00 Uhr' : 'Ich erinnere dich heute um 18:00 Uhr') }
+  erinnern = (): void => { G.erinnern({ at: termine(this.d, this.jetzt()), titel: 'Zeit für deinen Wochen-Check', text: 'Keine zwei Minuten, dann steht deine nächste Woche.' }).catch(() => {}) }
+  checkUebernehmen = (): void => {
+    const h = this.heute(), f = auswerten(this.d, h, this.jahr()), W = this.d.check.wk
+    this.tu(d => {
+      d.vol = 0; d.kurz = false; d.reise = false; d.heuteModus = null; if (W[4] === 0) d.off = null
+      Object.assign(d, f.setzen)
+      if (f.sperren) { d.profil.health[0] = true; d.profil.cleared = false }
+      d.protokolle = [...d.protokolle, { woche: checkWoche(d, h), fazit: f.zeilen, fokus: f.fokus, at: this.jetzt() }].slice(-60)
+      d.check = { wk: Array(9).fill(null), iv: 0, note: '', offen: false }
+    }, true)
+    this.erinnern(); this.say(f.sperren ? 'Plan gesperrt' : 'Plan für nächste Woche steht')
+    if (!f.sperren && this.state.keys.or && !this.ziele().lock) kommentar(this.umfeld, f.zeilen.filter(z => !sicherheit(z.d))).then(t => this.schreib({ me: false, t: 'Zu deinem Wochen-Check: ' + t, tag: 'Aus deinen Daten' }), () => {})
+  }
+
+  /* ---------- Stimme ---------- */
+  stille = (): void => { this.lauf++; this.hoerer?.stopp(); this.hoerer = null; if (this.audio) { this.audio.pause(); this.audio = null } if (this.state.dic !== 'aus') this.set({ dic: 'aus' }) }
+  private kostet = (k: number) => this.tu(d => { d.verbrauch = buche(d, 'V', k) })
+  diktatAus = (): void => { if (this.state.dic !== 'aus') { this.hoerer?.stopp(); this.hoerer = null; this.lauf++; this.set({ dic: 'aus', dicF: '' }) } }
+  diktat = async (fertig: (t: string) => void): Promise<void> => {
+    if (this.state.dic === 'an') { this.set({ dic: 'liest' }); this.hoerer?.fertig(); this.hoerer = null; return }
+    if (this.state.dic === 'liest') return
+    const nr = ++this.lauf; this.set({ dicF: '' })
+    if (!this.state.keys.el || frei(this.d, 'V') <= 0) { try { const { text } = await G.diktat(); if (nr === this.lauf && text) fertig(text) } catch (e) { this.set({ dicF: fehlertext(e) }) } return }
+    try {
+      this.hoerer = await hoere({ einmal: true, fehler: t => this.set({ dic: 'aus', dicF: t }), satz: async (b, sek) => {
+        if (nr !== this.lauf) return
+        this.set({ dic: 'liest' })
+        try { const r = await hoer(b, sek); this.kostet(r.kosten); if (nr === this.lauf) { if (r.text) fertig(r.text); this.set({ dic: 'aus', dicF: r.text ? '' : 'Ich habe nichts verstanden.' }) } } catch (e) { if (nr === this.lauf) this.set({ dic: 'aus', dicF: fehlertext(e) }) }
+      } })
+      if (nr !== this.lauf) { this.hoerer.stopp(); this.hoerer = null } else this.set({ dic: 'an' })
+    } catch { this.set({ dic: 'aus', dicF: 'Ohne Mikrofon-Berechtigung geht das Diktat nicht. Du findest sie in den Android-Einstellungen der App.' }) }
+  }
+  gespraechAuf = (): void => { const s = this.state; this.stille(); this.set({ screen: 'talk', sheet: null, from: s.screen === 'talk' ? s.from : s.screen, tk: 'idle', tq: '', ta: 'Hallo! Was möchtest du wissen?', act: null, live: false, ls: 0, dicF: '' }) }
+  auflegen = (t: string): void => { this.stille(); this.set({ live: false, tk: 'idle', tq: '', act: null, ta: t }) }
+  anrufen = async (): Promise<void> => {
+    if (this.state.live) return this.auflegen('Bis zum nächsten Mal.')
+    if (!this.state.keys.el) return this.set({ ta: 'Zum Sprechen braucht die App deinen ElevenLabs-Schlüssel. Du gibst ihn unter Profil, KI, Sprechen ein. Tippen kannst du unten trotzdem.' })
+    if (frei(this.d, 'V') <= 0) return this.set({ ta: 'Dein Limit fürs Sprechen ist erreicht. Schriftlich bin ich weiter da.' })
+    this.stille(); const nr = ++this.lauf
+    try {
+      const h = await hoere({ einmal: false, fehler: t => this.auflegen(t), unterbrich: () => { if (nr === this.lauf && this.audio) { this.audio.pause(); this.audio = null; this.hoerer?.leise(false); this.set({ tk: 'listen' }) } }, satz: async (b, sek) => {
+        if (nr !== this.lauf || this.state.tk === 'think') return
+        this.set({ tk: 'think' })
+        try { const r = await hoer(b, sek); this.kostet(r.kosten); if (nr !== this.lauf) return; if (!r.text) return this.set({ tk: 'idle' }); await this.sag(r.text, undefined, nr) } catch (e) { if (nr === this.lauf) this.auflegen(fehlertext(e)) }
+      } })
+      if (nr !== this.lauf) return h.stopp()
+      this.hoerer = h; this.liveAb = this.jetzt(); this.set({ live: true, ls: 0, tk: 'idle', tq: '', act: null, ta: 'Ich bin da. Erzähl einfach.' })
+    } catch { this.set({ ta: 'Ich darf das Mikrofon nicht benutzen. Erlaube es in den Android-Einstellungen der App.' }) }
+  }
+  /** Eine Runde im Gespräch: denken, prüfen, sprechen. */
+  sag = async (q: string, bild?: string, nr = this.lauf): Promise<void> => {
+    if (this.audio) { this.audio.pause(); this.audio = null }
+    this.set({ tk: 'think', tq: q, ta: '', act: null }); this.schreib({ me: true, t: q.slice(0, 1200) })
+    const a = await this.antworte(q.slice(0, 1200), bild, true); this.schreib({ me: false, ...a })
+    if (nr !== this.lauf) return
+    this.set({ ta: a.t, act: a.akt ?? null, tk: 'talk' })
+    if (this.state.sound && this.state.keys.el) await this.spreche(a.t, nr)
+    if (nr === this.lauf) this.set({ tk: 'idle' })
+  }
+  spreche = async (t: string, nr = ++this.lauf): Promise<void> => {
+    const e = this.d.einst
+    if (frei(this.d, 'V') <= 0) { this.say('Limit fürs Sprechen erreicht'); if (this.state.live) this.auflegen(t); return }
+    try {
+      const r = await sprich(t, e.fig, e.stimme, e.stimmeId[e.fig]); this.kostet(r.kosten)
+      if (nr !== this.lauf) return
+      const a = new Audio('data:audio/mpeg;base64,' + r.b64); this.audio = a; this.hoerer?.leise(true)
+      await new Promise<void>(ok => { a.onended = a.onerror = a.onpause = () => ok(); a.play().catch(() => ok()) })
+      if (this.audio === a) this.audio = null
+      this.hoerer?.leise(false)
+    } catch (x) { this.say(fehlertext(x)) }
+  }
+  gespraechFoto = async (): Promise<void> => { try { const b = await this.foto(true); if (b) await this.sag('Schau mal, was hältst du davon?', b) } catch (e) { this.set({ ta: fehlertext(e) }) } }
+  probe = (): void => { if (!this.state.keys.el) return this.say('Erst den ElevenLabs-Schlüssel eintragen'); this.stille(); this.spreche(`Hallo, ich bin ${FIGS[this.d.einst.fig].name}. Wie lief dein Training?`) }
+  stimmenLaden = async (): Promise<void> => { if (!this.state.keys.el) return this.say('Erst den ElevenLabs-Schlüssel eintragen'); try { const l = await stimmen(); this.set({ stimmen: l }); this.say(l.length ? l.length + ' Stimmen geladen' : 'In deinem Konto sind keine Stimmen') } catch (e) { this.say(fehlertext(e)) } }
+
+  /* ---------- Einstellungen ---------- */
+  schluesselStand = async (): Promise<void> => { try { this.set({ keys: await G.schluessel() }) } catch { /* bleibt aus */ } }
+  schluessel = async (name: 'or' | 'el'): Promise<void> => {
+    if (this.state.keys[name]) { await G.schluesselWeg({ name }); await this.schluesselStand(); return this.say('Schlüssel gelöscht') }
+    try { const { ok } = await G.schluesselEingeben({ name }); await this.schluesselStand(); if (ok) this.keyTest(name) } catch (e) { this.say(fehlertext(e)) }
+  }
+  keyTest = async (name: 'or' | 'el'): Promise<void> => { try { if (name === 'or') { this.say(await testeKey()); this.preise() } else { const l = await stimmen(); this.set({ stimmen: l }); this.say('Verbindung steht') } } catch (e) { this.say(fehlertext(e)) } }
+  mliste: Awaited<ReturnType<typeof modelle>> = []
+  preise = async (): Promise<void> => { if (this.mliste.length || !this.state.keys.or) return; try { this.mliste = await modelle(); this.set({ n: this.state.n + 1 }) } catch { /* ohne Preise */ } }
+  schutz = async (): Promise<void> => { const s = this.d.einst.sec; try { const r = await G.schutz({ sperre: s.lock && this.d.profil.fertig, bild: s.shot }); if (!r.moeglich && s.lock && this.d.profil.fertig) { this.tu(d => { d.einst.sec.lock = false }); this.say('Für die App-Sperre brauchst du zuerst eine Bildschirmsperre auf dem Handy') } } catch { /* Browser */ } }
+  datei = async (): Promise<void> => {
+    this.set({ impF: '' }); const f = await waehle('.csv,text/csv,text/comma-separated-values,text/plain,application/json,.json')
+    if (!f) return
+    if (f.size > 30e6) return this.set({ impF: 'Die Datei ist zu groß.' })
+    const v = lies(await f.text(), this.d); if ('fehler' in v) this.set({ impF: v.fehler }); else this.set({ vor: v })
+  }
+  importiere = (v: Vorschau): void => {
+    const h = this.heute(), vor0 = !this.d.gewicht.some(g => g.src === 'import')
+    this.tu(d => {
+      d.workouts = [...d.workouts, ...v.workouts.filter(w => w.d <= h)].sort((a, b) => a.start - b.start); d.cardio.push(...v.cardio.filter(c => c.d <= h)); d.gewicht = [...d.gewicht, ...v.gewicht.filter(g => g.d <= h)].sort((a, b) => a.at - b.at); d.eigeneUeb = [...d.eigeneUeb.filter(x => !v.eigene.some(y => y.id === x.id)), ...v.eigene]
+      if (!d.laufend && v.workouts.length && !d.workouts.some(w => w.modus !== 'import') && d.profil.fertig) d.plan = baueplan(d.profil, new Set(d.workouts.flatMap(w => w.entries.map(e => e.id))))
+      if (vor0 && v.gewicht.length && !d.profil.fertig) d.profil.kg = Math.round(aktuell(d) * 10) / 10
+    }, true)
+    this.set({ sheet: null, vor: null }); this.say(v.neu ? (v.neu === 1 ? '1 neuer Eintrag' : v.neu + ' neue Einträge') + ' übernommen' : 'Alles war schon da')
+  }
+  backup = async (): Promise<void> => {
+    const b = this.state.bk, up = (o: Partial<U['bk']>) => this.set({ bk: { ...this.state.bk, ...o } })
+    if (b.l) return
+    if (b.neu) {
+      const f = pwFehler(b.p) ?? (b.p !== b.p2 ? 'Die Passwörter sind verschieden.' : null)
+      if (f) return up({ f })
+      up({ f: '', l: true })
+      try { const r = await G.datei({ name: `gym-coach-${this.heute()}.gymcoach`, text: await verschluesseln(this.d, b.p) }); this.set({ bk: { neu: true, p: '', p2: '', f: '', roh: '', l: false }, ...(r.ok ? { sheet: null } : {}) }); if (r.ok) this.say('Backup gespeichert') } catch { up({ l: false, f: 'Die Datei ließ sich nicht speichern.' }) }
+      return
+    }
+    up({ f: '', l: true })
+    const r = await entschluesseln(b.roh, b.p)
+    if ('fehler' in r) return up({ l: false, f: r.fehler })
+    this.set({ bk: { neu: false, p: '', p2: '', f: '', roh: '', l: false }, sheet: 'frage', fr: { titel: 'Backup einspielen', cta: 'Ersetzen', rot: true, t: `Das Backup enthält ${r.d.workouts.length} Trainings und ${r.d.gewicht.length} Gewichtswerte. Es ersetzt alles, was jetzt in der App steht.`, ja: () => { this.d = r.d; this.setState({ ...start(this.heute()), bereit: true, keys: this.state.keys, screen: r.d.profil.fertig ? 'today' : 'onboarding' }, () => { this.offen = true; this.sichere(); this.schutz(); this.erinnern(); this.say('Backup eingespielt') }) } } })
+  }
+  backupDatei = async (): Promise<void> => { const f = await waehle('*/*'); if (!f) return; if (f.size > 60e6) return this.say('Die Datei ist zu groß'); this.set({ sheet: 'backup', bk: { neu: false, p: '', p2: '', f: '', roh: await f.text(), l: false } }) }
+  allesLoeschen = (): void => this.set({ sheet: 'frage', fr: { titel: 'Alle Daten löschen', cta: 'Endgültig löschen', rot: true, t: 'Trainings, Essen, Gewicht, Chat und beide API-Schlüssel verschwinden von diesem Handy. Ohne Backup lässt sich das nicht zurückholen.', ja: async () => {
+    clearTimeout(this.schreibt); this.stille(); this.offen = false; await this.kette
+    await G.loeschen(); await G.schluesselWeg({ name: 'or' }); await G.schluesselWeg({ name: 'el' }); await G.erinnern({ at: [], titel: '', text: '' }).catch(() => {}); await G.weckerWeg({ id: 'pause' }).catch(() => {})
+    this.d = leereDaten(this.jahr()); this.setState({ ...start(this.heute()), bereit: true, screen: 'onboarding' }, () => this.schutz())
+  } } })
+  einst = (f: (e: Daten['einst']) => void): void => this.tu(d => f(d.einst))
+  sheet = (sheet: Blatt, o: Partial<U> = {}): void => this.set({ sheet, ...o })
+
+  render() {
+    const s = this.state
+    if (s.vorher) return <div className="app" style={{ padding: 24, justifyContent: 'center', gap: 16, display: 'flex', flexDirection: 'column' }}><h1 style={{ fontSize: 26, margin: 0 }}>Daten nicht lesbar</h1><p style={{ margin: 0 }}>{s.vorher}</p>
+      <button className="not" onClick={() => this.setState({ vorher: '', bereit: true, screen: 'onboarding' }, () => this.backupDatei())}>Backup einspielen</button><button className="not" onClick={() => this.setState({ vorher: '', bereit: true, screen: 'onboarding' })}>Neu anfangen</button></div>
+    if (!s.bereit) return <div className="app" />
+    return <Rahmen v={this.v = ansicht(this)} />
+  }
+}

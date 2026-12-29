@@ -1,0 +1,21 @@
+@import '@fontsource/barlow/latin-400.css';
+@import '@fontsource/barlow/latin-500.css';
+@import '@fontsource/barlow/latin-600.css';
+@import '@fontsource/barlow-condensed/latin-600.css';
+:root{--oben:max(env(safe-area-inset-top),var(--safe-area-inset-top,0px));--unten:max(env(safe-area-inset-bottom),var(--safe-area-inset-bottom,0px));color-scheme:dark}
+html,body,#wurzel{height:100%;margin:0;background:#0C0E0C;overscroll-behavior:none}
+body{-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none;-webkit-text-size-adjust:100%}
+input,textarea{-webkit-user-select:text;user-select:text}
+.app{position:relative;height:100%;max-width:520px;margin:0 auto;overflow:hidden;display:flex;flex-direction:column;background:#0C0E0C;color:#F3F5F0;font:400 16px/1.4 Barlow,sans-serif}
+.app button:focus-visible,.app input:focus-visible,.app textarea:focus-visible,.app canvas:focus-visible,.app a:focus-visible{outline:3px solid var(--acc,#B6F03C);outline-offset:2px}
+.app button:active{opacity:.75}
+.app p,.app div,.app span,.app h1,.app h2{overflow-wrap:break-word}
+.not{min-height:52px;border:0;border-radius:14px;background:#B6F03C;color:#10140A;font:600 17px Barlow,sans-serif}
+@keyframes mund{0%,100%{transform:scaleY(.25)}50%{transform:scaleY(1)}}
+@keyframes blinzeln{0%,94%,100%{transform:scaleY(1)}97%{transform:scaleY(.1)}}
+@keyframes welle{0%{transform:scale(.86);opacity:.55}100%{transform:scale(1.12);opacity:0}}
+.mund{transform-box:fill-box;transform-origin:center;animation:mund .28s ease-in-out infinite}
+.auge{transform-box:fill-box;transform-origin:center;animation:blinzeln 4.5s infinite}
+.welle{animation:welle 1.5s ease-out infinite}
+@media (prefers-reduced-motion:reduce){.mund,.auge,.welle{animation:none}}
+[role=dialog]>*{flex-shrink:0}

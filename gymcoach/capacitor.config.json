@@ -1,0 +1,10 @@
+{
+  "appId": "de.gymcoach.privat",
+  "appName": "Gym Coach",
+  "webDir": "dist",
+  "backgroundColor": "#0C0E0C",
+  "loggingBehavior": "none",
+  "android": { "allowMixedContent": false, "webContentsDebuggingEnabled": false },
+  "server": { "androidScheme": "https", "hostname": "localhost", "cleartext": false },
+  "plugins": { "CapacitorHttp": { "enabled": false }, "CapacitorCookies": { "enabled": false } }
+}

@@ -1,0 +1,58 @@
+/* Steigerung ohne KI: doppelte Progression. Erst die obere Wiederholungszahl, dann mehr Gewicht. */
+import { abstand } from './datum.ts'
+import type { Daten, Satz, Slot, Workout } from './typen.ts'
+import { UE } from './uebungen.ts'
+
+export interface Verlauf { d: string; sets: Satz[]; at: number; modus: string }
+export function verlauf(ws: Workout[], id: string): Verlauf[] {
+  const o: Verlauf[] = []
+  for (const w of ws) { const s = w.entries.filter(e => e.id === id).flatMap(e => e.sets); if (s.length) o.push({ d: w.d, sets: s, at: w.start, modus: w.modus }) }
+  return o.sort((a, b) => a.at - b.at || (a.d < b.d ? -1 : 1))
+}
+/** Geschätzte Maximalkraft nach Epley, wie in openGym bei 12 Wiederholungen gedeckelt. */
+export const e1rm = (sets: Satz[]): number => sets.reduce((m, s) => Math.max(m, s.w > 0 && s.r > 0 ? s.w * (s.r === 1 ? 1 : 1 + Math.min(12, s.r) / 30) : 0), 0)
+export const runde = (w: number, inc: number, min: number): number => inc > 0 ? Math.max(min, Math.round(Math.floor(w / inc + 1e-6) * inc * 100) / 100) : 0
+
+export type Grund = 'neu' | 'einstieg' | 'gleich' | 'hoch' | 'runter' | 'pause' | 'fest' | 'ohne'
+export interface Ziel { w: number; alt: number; grund: Grund; text: string }
+
+/** Fast gleiche Übung am gleichen Gerätetyp, nur anderer Griff: Ihr Verlauf taugt für den ersten Tag, mehr nicht. */
+const VERWANDT: Record<string, string[]> = { 2661: ['0180', '0218'], '0150': ['2291', '7583', '1047', '6392'], '0405': ['0287'], '0603': ['1454'], '0294': ['0402'] }
+export function zielgewicht(x: Slot, d: Pick<Daten, 'workouts' | 'fest'>, heute: string): Ziel {
+  const u = UE[x.id]
+  if (!u || !u.inc) return { w: 0, alt: 0, grund: 'ohne', text: 'Ohne Zusatzgewicht. Steigere die Wiederholungen.' }
+  const v = verlauf(d.workouts, x.id), l = v[v.length - 1], r = (w: number) => runde(w, u.inc, u.min), f = d.fest[x.id]
+  if (f && f.n === v.length) return { w: f.w, alt: f.w, grund: 'fest', text: 'Von dir so eingestellt.' }
+  if (!l) {
+    const n = (VERWANDT[x.id] ?? []).map(id => verlauf(d.workouts, id)).filter(q => q.length).sort((a, b) => b[b.length - 1].at - a[a.length - 1].at)[0]
+    if (n) {
+      const z = n[n.length - 1], t = Math.max(...z.sets.map(s => s.w)), tage = abstand(z.d, heute), w = Math.max(...n.slice(-3).map(q => e1rm(q.sets))) / (1 + (x.hi + 3) / 30) * (tage >= 28 ? .8 : .9)
+      if (t) return { w: r(Math.min(w, t)), alt: 0, grund: 'neu', text: 'Aus einer sehr ähnlichen Übung in deinem Verlauf geschätzt, bewusst vorsichtig. Passt es nicht, ändere es im ersten Satz.' }
+    }
+  }
+  if (!l) return { w: u.min, alt: 0, grund: 'neu', text: 'Neu für dich: Taste dich im ersten Satz an ein Gewicht heran, das etwa drei Wiederholungen Reserve lässt.' }
+  const top = Math.max(...l.sets.map(s => s.w)), weg = abstand(l.d, heute)
+  if (!top) return { w: u.min, alt: 0, grund: 'neu', text: 'Finde im ersten Satz dein Gewicht.' }
+  // Daten anderer Apps kennen unseren Wiederholungsbereich nicht: aus der geschätzten Maximalkraft umrechnen, drei Wiederholungen Reserve
+  if (l.modus === 'import') {
+    const e = Math.max(...v.slice(-3).map(q => e1rm(q.sets))), w = e / (1 + (x.hi + 3) / 30) * (weg >= 28 ? .85 : weg >= 14 ? .9 : 1)
+    return { w: r(Math.min(w, top)), alt: top, grund: 'einstieg', text: `Aus deinem alten Training berechnet${weg >= 14 ? ', nach der Pause vorsichtiger' : ''}.` }
+  }
+  if (weg >= 14) return { w: r(top * (weg >= 28 ? .85 : .9)), alt: top, grund: 'pause', text: `${weg} Tage Pause: Du steigst etwas leichter wieder ein.` }
+  const haupt = l.sets.filter(s => s.w === top), fertig = l.sets.length >= Math.min(2, x.s)
+  const leicht = l.sets.every(s => (s.rir ?? 0) >= 4 && s.r >= x.lo)
+  if (fertig && haupt.length >= Math.min(2, l.sets.length) && l.sets.every(s => s.r >= x.hi && (s.rir ?? 1) >= 1)) return { w: r(top + u.inc), alt: top, grund: 'hoch', text: 'Du hattest letztes Mal in allen Sätzen die obere Wiederholungszahl geschafft.' }
+  if (fertig && leicht) return { w: r(top + u.inc), alt: top, grund: 'hoch', text: 'Letztes Mal wären in jedem Satz noch vier oder mehr Wiederholungen gegangen.' }
+  const unten = (q: Verlauf | undefined) => !!q && q.modus !== 'import' && Math.max(...q.sets.map(s => s.w)) >= top && q.sets.filter(s => s.r < x.lo).length * 2 > q.sets.length
+  if (unten(l) && unten(v[v.length - 2])) return { w: r(top * .92), alt: top, grund: 'runter', text: 'Zweimal in Folge unter der Zielzahl: ein kleiner Schritt zurück, dann wieder hoch.' }
+  return { w: r(top), alt: top, grund: 'gleich', text: 'Gewicht bleibt, bis du die obere Wiederholungszahl schaffst.' }
+}
+
+/** Stillstand: drei Einheiten nacheinander ohne bessere geschätzte Maximalkraft als davor. */
+export function stillstand(ws: Workout[], id: string): boolean {
+  const v = verlauf(ws, id).filter(q => q.modus !== 'import').map(q => e1rm(q.sets)).filter(Boolean)
+  if (v.length < 4) return false
+  return Math.max(...v.slice(-3)) <= Math.max(...v.slice(0, -3)) * 1.005
+}
+/** Wärmesätze: nur vor der ersten Übung mit echtem Gewicht. */
+export const aufwaermsatz = (w: number, id: string): number => { const u = UE[id]; return u && u.inc && w > u.min * 1.5 ? runde(w * .5, u.inc, u.min) : 0 }
