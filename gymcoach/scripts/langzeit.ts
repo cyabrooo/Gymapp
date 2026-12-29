@@ -43,7 +43,7 @@ const LEUTE: Person[] = [
   { name: 'Schulter, Krankheit, Urlaub', profil: { goal: 3, exp: 1, cm: 175, kg: 78, jahr: 1985 }, verbrauch: 1, start: 1, tempo: .9, woche: w => w === 4 || w === 5 ? { check: { 4: 2, 6: 1 }, note: 'Schulter zwickt beim Drücken seit Tagen' } : w === 8 ? { kommt: 0, check: { 5: 4, 0: 1 }, note: 'Lag mit Grippe flach' } : w === 10 || w === 11 ? { kommt: 0, check: { 5: 3, 8: 2 }, note: 'Urlaub ohne Studio' } : {} },
   { name: 'Nimmt zu schnell ab, viel Hunger', profil: { goal: 0, exp: 1, sex: 1, cm: 170, kg: 74, jahr: 1994 }, verbrauch: 1.28, start: .65, tempo: .8, woche: () => ({ check: { 2: 1 } }) }
 ]
-let saat = 7
+let saat = Number(process.env.SAAT ?? 7)
 const zufall = () => (saat = (saat * 16807) % 2147483647) / 2147483647, streu = (b: number) => (zufall() + zufall() - 1) * b
 /** Übliche Startkraft (1RM in kg) grob nach Muskelgruppe, nur für die Simulation. */
 const basis = (id: string): number => { const u = UE[id], m = u.mu; return ({ knie: u.n.includes('presse') ? 150 : 70, huefte: 80, gesaess: 85, druck: 60, schraeg: 52, ueberkopf: 38, zugh: 62, zugv: 62, beuger: 48, strecker: 55, seit: 12, bizeps: 24, trizeps: 32, bauch: 40, waden: 90, hinten: 32, abd: 55 } as Record<string, number>)[m] ?? 40 }

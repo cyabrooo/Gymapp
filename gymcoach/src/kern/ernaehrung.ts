@@ -50,7 +50,7 @@ export function rate(g: Gewicht[], heute: string, tage: number): { proWoche: num
   const x = l.map(q => abstand(l[0].d, q.d)), mx = x.reduce((a, b) => a + b) / x.length, my = l.reduce((a, b) => a + b.w, 0) / l.length
   const nen = x.reduce((a, b) => a + (b - mx) ** 2, 0)
   if (!nen) return null
-  const m = x.reduce((a, b, i) => a + (b - mx) * (l[i].w - my), 0) / nen, rest = x.reduce((a, b, i) => a + (l[i].w - my - m * (b - mx)) ** 2, 0)
+  const m = x.reduce((a, b, i) => a + (b - mx) * (l[i].w - my), 0) / nen, roh = new Map(g.map(q => [q.d, q.w])), rest = x.reduce((a, b, i) => a + ((roh.get(l[i].d) ?? l[i].w) - my - m * (b - mx)) ** 2, 0) // Streuung der Rohwerte, der geglättete Trend sähe zu sicher aus
   return { proWoche: m * 7, n: l.length, spanne: x[x.length - 1], fehler: l.length > 2 ? Math.sqrt(rest / (l.length - 2) / nen) * 7 : 9 }
 }
 
@@ -72,7 +72,7 @@ export function korrektur(d: Daten, heute: string, jahr: number): { delta: numbe
   const voll = Array.from({ length: 14 }, (_, i) => tagSumme(d, plus(heute, -i - 1)).k).filter(k => k > z.bmr * .5)
   if (voll.length < 8 || Math.abs(voll.reduce((a, b) => a + b) / voll.length - z.k) > z.k * .1) return null // Erst die Umsetzung, dann der Plan
   const plan = z.k - d.kadj - z.tdee, ab = v.kcal + plan - z.k
-  if (Math.abs(ab) < Math.max(120, v.fehler * 2)) return null
+  if (Math.abs(ab) < Math.max(150, v.fehler * 3.2)) return null
   const grenze = schnell ? 250 : 150, delta = Math.max(Math.max(-150, Math.min(grenze, Math.round(ab * .7 / 10) * 10)), Math.ceil((z.bmr - z.k) / 10) * 10), soll = plan * 7 / 7700
   if (Math.abs(delta) < 40) return null
   const zv = (x: number) => (x > 0 ? '+' : '') + de(x, 2)
