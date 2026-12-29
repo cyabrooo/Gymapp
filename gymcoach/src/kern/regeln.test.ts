@@ -8,8 +8,10 @@ import { naechsterCheck, termine } from './erinnerung.ts'
 import { ziele } from './ernaehrung.ts'
 import { lies } from './import.ts'
 import { pruefeDaten } from './laden.ts'
+import { AUSF } from './ausfuehrung.ts'
 import { baueplan } from './plan.ts'
-import { pruefePlan } from './pruefer.ts'
+import { UE, UEBUNGEN } from './uebungen.ts'
+import { belegteZahlen, fremdeZahlen, pruefePlan } from './pruefer.ts'
 import { leereDaten, type Daten } from './typen.ts'
 import { zielgewicht } from './steigerung.ts'
 import { sicherheit } from './sicherheit.ts'
@@ -38,12 +40,35 @@ describe('Startgewicht', () => {
   })
 })
 describe('KI-Plan', () => {
-  it('lehnt Unsinn ab und nimmt den Regelplan', () => {
-    const d = D(), ok = Object.fromEntries((['A', 'B', 'C'] as const).map(e => [e, d.plan[e].map(x => ({ id: x.id, s: x.s }))]))
-    expect(pruefePlan({ ...ok, grund: 'Passt zu deinem Ziel' }, d.plan, d).fehler).toEqual([])
-    for (const x of [null, {}, { A: 'x' }, { ...ok, A: [] }, { ...ok, A: ok.A.map(q => ({ ...q, id: '99999999' })) }, { ...ok, A: ok.A.map(q => ({ ...q, s: 40 })) }, { ...ok, A: ok.A.map(() => ok.A[0]) }]) { const r = pruefePlan(x, d.plan, d); expect(r.plan).toBeNull(); expect(r.fehler.length).toBeGreaterThan(0) }
+  const E3 = ['A', 'B', 'C'] as const
+  const roh = (d: Daten) => Object.fromEntries(E3.map(e => [e, d.plan[e].map(x => ({ id: x.id, v: 0, s: x.s, wdh: x.lo + '-' + x.hi, warum: 'Passt zu dir' }))]))
+  it('nimmt einen gültigen Plan samt Ausführung', () => {
+    const d = D(), o = roh(d), l = o.A.find(x => UE[x.id].mu === 'zugh')!; l.v = 1; l.wdh = '8-12'
+    const r = pruefePlan({ ...o, grund: 'Passt zu deinem Ziel' }, d); expect(r.fehler).toEqual([])
+    expect(r.plan!.A.find(x => x.id === l.id)).toMatchObject({ v: 1, lo: 8, hi: 12, g: 'Passt zu dir' })
+  })
+  it('lehnt Unsinn ab, ohne auf eine Vorlage auszuweichen', () => {
+    const d = D(), ok = roh(d), A = ok.A, m = (o: object) => ({ ...ok, A: A.map((q, i) => i ? q : { ...q, ...o }) })
+    for (const x of [null, {}, { A: 'x' }, { ...ok, A: [] }, m({ id: '99999999' }), m({ s: 40 }), m({ v: 9 }), m({ v: -1 }), m({ v: 'weit' }), m({ wdh: '1-3' }), m({ wdh: '15-20' }), { ...ok, A: A.map(() => A[0]) }, { ...ok, A: A.filter(q => UE[q.id].mu !== 'zugh' && UE[q.id].mu !== 'zugv').concat(ok.C.filter(q => UE[q.id].mu === 'trizeps')) }]) { const r = pruefePlan(x, d); expect(r.plan, JSON.stringify(x)?.slice(0, 80)).toBeNull(); expect(r.fehler.length).toBeGreaterThan(0) }
+    expect(pruefePlan({ ...ok, A: A.map(q => ({ ...q, s: 4 })), B: ok.B.map(q => ({ ...q, s: 4 })) }, D(x => { x.profil.dur = 45 })).plan).toBeNull()
+  })
+  it('streicht erfundene Zahlen und Studien aus Begründungen', () => { const d = D(), o = roh(d); o.A[0].warum = 'Bringt 30 % mehr Kraft'; const r = pruefePlan({ ...o, grund: 'Laut Studie von Müller et al.' }, d); expect(r.fehler).toEqual([]); expect(r.plan!.A[0].g).toBeUndefined(); expect(r.grund).toBe('') })
+  it('jede Übung hat eine vollständige Ausführung, jede Wahl der Vorlage ist erlaubt', () => {
+    for (const u of UEBUNGEN) { expect(AUSF[u.id]?.length, u.n).toBeGreaterThan(0); expect(new Set(AUSF[u.id].map(v => v.n)).size).toBe(AUSF[u.id].length); for (const v of AUSF[u.id]) { expect(v.d.length, u.n + v.n).toBeGreaterThanOrEqual(2); for (const [t, x] of v.d) expect(t.length > 3 && x.length > 5, u.n + v.n).toBe(true) } }
+    for (const goal of [0, 1, 2, 3]) for (const exp of [0, 1, 2]) for (const dur of [45, 60, 75]) for (const days of [2, 3, 4]) { const d = D(x => { Object.assign(x.profil, { goal, exp, dur, days }) }); if (goal === 3 && exp === 0) continue; expect(pruefePlan({ ...roh(d), grund: '' }, d).fehler, JSON.stringify({ goal, exp, dur, days })).toEqual([]) }
+  })
+  it('Tage und Kennungen belegen keine Kilos', () => {
+    const b = belegteZahlen({ vorTagen: 7, id: '0150', kgHeute: 42.5, kraftVeraenderungProzent: 3.1, zielProtein: 135, verlauf: [{ saetze: ['40 kg x 10, Reserve 3'] }], letzte: ['Beinpresse: 60x12'] })
+    expect(fremdeZahlen('7 kg Muskeln und 12 % mehr', b)).toEqual(['7 kg', '12 %']); expect(fremdeZahlen('Heute 42,5 kg, zuletzt 40 kg und 60 kg, 3,1 % stärker, 135 g Protein', b)).toEqual([])
+  })
+  it('steigert jede Ausführung für sich', () => {
+    const d = D(), x = { id: '0150', s: 2, lo: 8, hi: 10, art: 1 as const }, w = (tag: string, v: number | undefined, kg: number) => d.workouts.push({ d: tag, start: Date.parse(tag), end: 0, unit: 'A', modus: 'voll', entries: [{ id: '0150', v, sets: [{ w: kg, r: 10, rir: 2, done: true }, { w: kg, r: 10, rir: 2, done: true }] }] })
+    w('2027-01-10', 0, 50); w('2027-01-12', 2, 60)
+    expect(zielgewicht({ ...x, v: 0 }, d, H).w).toBe(52.5); expect(zielgewicht({ ...x, v: 2 }, d, H).w).toBe(62.5)
+    const neu = zielgewicht({ ...x, v: 1 }, d, H); expect(neu.grund).toBe('neu'); expect(neu.w).toBeGreaterThan(30); expect(neu.w).toBeLessThan(60)
   })
 })
+
 describe('Backup und Laden', () => {
   it('kommt gleich zurück, falsches Passwort und kaputte Dateien nicht', async () => {
     const d = D(d => { d.profil.why = 'geheimes Warum' }), t = await verschluesseln(d, 'richtig-langes-pw')

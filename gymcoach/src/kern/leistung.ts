@@ -1,0 +1,32 @@
+/* Leistungsdaten für die Auswertung durch den Coach. Alles ist gerechnet, die KI rechnet nichts selbst. */
+import { variante } from './ausfuehrung.ts'
+import { abstand, plus } from './datum.ts'
+import { EINHEITEN, planLeer } from './plan.ts'
+import { e1rm, stillstand, verlauf, zielgewicht } from './steigerung.ts'
+import type { Daten } from './typen.ts'
+import { UE } from './uebungen.ts'
+import { tag } from './datum.ts'
+
+const r = (x: number, s = 1) => Math.round(x * 10 ** s) / 10 ** s
+const eigene = (d: Daten) => d.workouts.filter(w => w.modus !== 'import')
+/** Fällig nach einer vollen Trainingswoche, höchstens alle sechs Tage. */
+export function auswertungFaellig(d: Daten, heute: string): boolean {
+  const seit = d.auswertung ? tag(d.auswertung.at) : '', neu = eigene(d).filter(w => w.start > (d.auswertung?.at ?? 0))
+  return d.profil.fertig && !planLeer(d) && neu.length >= d.profil.days && (!seit || abstand(seit, heute) >= 6)
+}
+export function leistung(d: Daten, heute: string): object {
+  const p = d.profil, woche = (i: number) => eigene(d).filter(w => w.d > plus(heute, -7 * (i + 1)) && w.d <= plus(heute, -7 * i)).length, saetze: Record<string, number> = {}
+  for (const x of EINHEITEN.flatMap(e => d.plan[e])) for (const m of UE[x.id]?.p ?? []) saetze[m] = (saetze[m] ?? 0) + x.s
+  return {
+    etappe: p.start ? { woche: Math.min(p.wks, Math.floor(abstand(p.start, heute) / 7) + 1), von: p.wks } : null,
+    einheitenProWoche: { soll: p.days, letzteVierWochen: [3, 2, 1, 0].map(woche) },
+    satzProMuskelUndWoche: Object.fromEntries(Object.entries(saetze).map(([m, n]) => [m, r(n * p.days / 3)])),
+    uebungen: EINHEITEN.flatMap(e => d.plan[e].map(x => {
+      const v = verlauf(d.workouts, x.id, x.v).filter(q => q.modus !== 'import'), l = v.slice(-5), a = l[0] ? e1rm(l[0].sets) : 0, b = l.length ? e1rm(l[l.length - 1].sets) : 0
+      return { einheit: e, id: x.id, name: UE[x.id]?.n, v: x.v ?? 0, ausfuehrung: variante(x.id, x.v)?.n, saetze: x.s, wdh: `${x.lo}-${x.hi}`, naechstesGewicht: zielgewicht(x, d, heute).w, trainings: v.length, kraftVeraenderungProzent: l.length > 1 && a ? r((b / a - 1) * 100) : 'zu wenig Daten', stillstand: stillstand(d.workouts, x.id, x.v),
+        verlauf: l.map(q => ({ vorTagen: abstand(q.d, heute), saetze: q.sets.map(s => `${r(s.w, 2)} kg x ${s.r}${s.rir === null || s.rir === undefined ? '' : `, Reserve ${s.rir}`}`) })) }
+    })),
+    schlafSchnitt14Tage: (l => l.length > 3 ? r(l.reduce((q, y) => q + y, 0) / l.length) : 'zu wenig Daten')(Array.from({ length: 14 }, (_, i) => d.schlaf[plus(heute, -i)]).filter((y): y is number => y !== undefined)),
+    letzteAenderungen: d.anpassungen.slice(0, 8).map(a => ({ vorTagen: abstand(tag(a.at), heute), was: a.t }))
+  }
+}

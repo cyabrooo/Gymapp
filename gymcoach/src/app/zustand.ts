@@ -4,11 +4,12 @@ import type { Stimme } from '../ki/eleven.ts'
 import type { Vorschau } from '../kern/import.ts'
 import type { Aktion, EinheitName, Lebensmittel, MahlzeitName, Rezept, Slot, Zutat } from '../kern/typen.ts'
 export type Schirm = 'onboarding' | 'today' | 'plan' | 'food' | 'coach' | 'stats' | 'settings' | 'work' | 'done' | 'run' | 'check' | 'talk'
-export type Blatt = 'sources' | 'import' | 'figs' | 'ex' | 'search' | 'eigen' | 'recipes' | 'newrec' | 'cook' | 'prep' | 'scan' | 'amount' | 'photo' | 'gewicht' | 'waage' | 'akte' | 'einkauf' | 'backup' | 'frage' | 'lizenz'
+export type Blatt = 'sources' | 'import' | 'figs' | 'ex' | 'wahl' | 'search' | 'eigen' | 'recipes' | 'newrec' | 'cook' | 'prep' | 'scan' | 'amount' | 'photo' | 'gewicht' | 'waage' | 'akte' | 'einkauf' | 'backup' | 'frage' | 'lizenz'
 export interface NeuRezept { id: number; n: string; por: number; it: Zutat[]; st?: Rezept['st']; min?: number; shot?: boolean }
 export interface U {
   n: number; bereit: boolean; screen: Schirm; from: Schirm; sheet: Blatt | null; step: number; toast: string; speicherFehler: string
   ed: { f: string; t: string } | null // gerade getippte Zahl: Feldname und Rohtext
+  ausL: boolean; ausF: string; planL: boolean; planF: string // Coach baut gerade, letzter Fehler
   unit: EinheitName | null; kind: number; pv: number; mw: number; mfig: number | null; msel: number; mErr: boolean
   sty: number; cmin: number; info: { x: Slot; e: EinheitName | null; i: number; work: boolean } | null; vid: boolean; slow: boolean
   rir: number | null; rfrage: boolean; fertig: { unit: string; done: number; all: number; kg: number; text: string } | null
@@ -27,7 +28,7 @@ export interface U {
 }
 export const LEER = { n: '', k: '', p: '', c: '', f: '' }
 export const start = (heute: string): U => ({
-  n: 0, bereit: false, screen: 'today', from: 'today', sheet: null, step: 0, toast: '', speicherFehler: '', ed: null, unit: null, kind: 0, pv: 0, mw: 0, mfig: null, msel: 0, mErr: false, sty: 0, cmin: 30, info: null, vid: true, slow: false, rir: null, rfrage: false, fertig: null,
+  n: 0, bereit: false, screen: 'today', from: 'today', sheet: null, step: 0, toast: '', speicherFehler: '', ed: null, ausL: false, ausF: '', planL: false, planF: '', unit: null, kind: 0, pv: 0, mw: 0, mfig: null, msel: 0, mErr: false, sty: 0, cmin: 30, info: null, vid: true, slow: false, rir: null, rfrage: false, fertig: null,
   tag: heute, meal: 'Mittagessen', query: '', addTo: null, edit: -1, back: false, am: null, off: { q: '', res: [], info: '', laeuft: false }, ean: '', scanT: '', eg: { ...LEER, ean: '', info: '', liest: false }, rt: 0, tf: 0, wish: '', rec: null, pers: 1, ci: 0, kt: [], ki: [], kiL: false, kiF: '',
   nr: { id: 0, n: '', por: 2, it: [] }, shotL: false, pt: 0, pq: false, pr: null, pd: 4, pp: 1, own: { ...LEER }, eatId: null, bild: '', foto: null, fotoIt: [], fotoL: '', ct: 0, draft: '', denkt: false, dic: 'aus', dicF: '', later: '', tk: 'idle', tq: '', ta: '', live: false, ls: 0, sound: true, act: null, actT: '', actGo: null,
   range: 28, sub: 0, day: 6, lift: 0, schlaf: 7.5, setTab: 0, prov: 0, keys: { or: false, el: false }, stimmen: [], uhr: null, waage: { t: '', kg: null, s: 'neu' }, gw: '', imp: null, vor: null, impF: '', bk: { neu: true, p: '', p2: '', f: '', roh: '', l: false }, fr: null, vorher: ''

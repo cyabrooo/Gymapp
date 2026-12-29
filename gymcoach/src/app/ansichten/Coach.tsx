@@ -1,5 +1,5 @@
 import { S } from '../stil.ts'
-import { Ic, Figur } from '../teile.tsx'
+import { Ic, Figur, PlanKarte } from '../teile.tsx'
 import type { V } from '../ansicht.ts'
 
 export function IsCoach({ v }: { v: V }) {
@@ -40,6 +40,17 @@ export function IsCoach({ v }: { v: V }) {
           </>}
           <div style={{ fontSize: 15, marginTop: 10 }}>{v.wkNext}</div>
         </div>}
+      {!!v.ausZeig && <div style={{ ...S.card }}>
+          <div style={{ ...S.muted, fontSize: 15 }}>Leistung und Ziel{v.ausWann ? ', ' + v.ausWann : ''}</div>
+          <div style={{ fontSize: 20, fontWeight: 600 }} role="status">{v.ausLage}</div>
+          <p style={{ margin: '6px 0 0', fontSize: 15 }}>{v.ausT}</p>
+          {v.ausCh.length > 0 && <div style={{ marginTop: 10, fontSize: 15 }}><b style={{ fontWeight: 600, color: v.acc }}>Umgestellt</b>{v.ausCh.map((t: string) => <div key={t}>{t}</div>)}</div>}
+          {!!v.ausTag && <div style={{ ...S.muted, fontSize: 14, marginTop: 8 }}>{v.ausTag}</div>}
+          {!!v.ausSrc && <button onClick={v.openSources} style={{ ...S.link, padding: 0, color: v.acc }}>{'Quelle: '}{v.ausSrc}</button>}
+          {!!v.ausF && <p role="alert" style={{ margin: '8px 0 0', color: '#FF9B8A' }}>{v.ausF}</p>}
+          {!!v.ausFrei && <p style={{ ...S.muted, margin: '8px 0 0', fontSize: 14 }}>Essen und Gewicht sieht der Coach noch nicht. Ohne sie kann er dein Ziel nur teilweise prüfen. <button onClick={v.ausFreiTap} style={{ ...S.link, padding: 0, color: v.acc }}>Für den Coach freigeben</button></p>}
+          <button onClick={v.ausGo} disabled={v.ausL} style={{ ...S.ghost, width: '100%', marginTop: 12 }}>Jetzt auswerten</button>
+        </div>}
       {!!v.noEd && <div style={{ ...S.card }}>
           <div style={{ ...S.muted, fontSize: 15 }}>{v.stage}</div>
           <div style={{ fontSize: 20, fontWeight: 600 }}>{v.stageMain}</div>
@@ -78,10 +89,15 @@ export function IsCoach({ v }: { v: V }) {
           <button onClick={v.openTalk} style={{ ...S.primary, background: v.acc, minHeight: 48, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}><Ic n="mic" s={20} />Sprechen</button>
         </div>
       </div>
+      {!!v.planBaut && <PlanKarte k={v.planKarte} acc={v.acc} />}
       {!!v.proposal && <div style={{ background: '#232723', borderRadius: 20, padding: 18 }}>
           <div style={{ color: v.acc, fontWeight: 500 }}>Vorschlag, braucht dein OK</div>
           <div style={{ fontSize: 20, fontWeight: 600, margin: '6px 0' }}>{v.vorT}</div>
           <p style={{ margin: '0 0 14px' }}>{v.vorD}</p>
+          {v.vorPlan.map((e: V) => <details key={e.t} open={e.t === 'Einheit A'} style={{ borderTop: '1px solid #333833', padding: '4px 0 10px' }}>
+            <summary style={{ minHeight: 44, display: 'flex', alignItems: 'center', fontWeight: 600 }}>{e.t}</summary>
+            {e.l.map((x: V) => <div key={x.n} style={{ display: 'flex', gap: 12, padding: '5px 0' }}><span style={{ flex: 1 }}>{x.n}<br /><span style={{ color: v.acc, fontSize: 15 }}>{x.v}</span></span><span style={{ ...S.num, fontSize: 18 }}>{x.s}</span></div>)}
+          </details>)}
           <div style={{ display: 'flex', gap: 10 }}>
             <button onClick={v.accept} style={{ ...S.primary, flex: 1, background: v.acc }}>Übernehmen</button>
             <button onClick={v.decline} style={{ ...S.primary, flex: 1, background: '#333833', color: '#F3F5F0' }}>Behalten</button>

@@ -40,3 +40,16 @@ export function Clip({ id, laeuft, langsam, name, tap }: { id: string; laeuft: b
     <span style={{ position: 'absolute', right: 10, bottom: 6, fontSize: 11, color: '#666' }}>© Gym visual</span>
   </div>
 }
+
+/** Stand des Trainingsplans: Coach baut, noch keiner da, Fehler oder nur eine Vorlage. */
+export function PlanKarte({ k, acc }: { k: { t: string; d: string; l?: boolean; f?: boolean; k: { t: string; h?: boolean; tap: () => void }[] } | null; acc: string }) {
+  if (!k) return null
+  return <div style={{ ...S.card, boxShadow: 'inset 0 0 0 2px ' + (k.f ? '#FF9B8A' : acc) }} role={k.f ? 'alert' : 'status'}>
+    <b style={{ fontWeight: 600, fontSize: 20 }}>{k.t}</b>
+    <p style={{ margin: '6px 0 0', fontSize: 15 }}>{k.d}</p>
+    {!!k.l && <div className="laeuft" style={{ height: 4, borderRadius: 2, marginTop: 14, background: '#2B302B', overflow: 'hidden' }}><div style={{ height: 4, width: '35%', borderRadius: 2, background: acc }} /></div>}
+    {!!k.k.length && <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 14 }}>
+      {k.k.map(b => <button key={b.t} onClick={b.tap} style={b.h ? { ...S.primary, background: acc } : { ...S.ghost }}>{b.t}</button>)}
+    </div>}
+  </div>
+}

@@ -4,9 +4,10 @@ import type { Daten, Satz, Slot, Workout } from './typen.ts'
 import { UE } from './uebungen.ts'
 
 export interface Verlauf { d: string; sets: Satz[]; at: number; modus: string }
-export function verlauf(ws: Workout[], id: string): Verlauf[] {
+/** v: nur diese Ausführung, denn eng und weit gegriffen sind verschiedene Gewichte. Einträge ohne Angabe zählen immer. */
+export function verlauf(ws: Workout[], id: string, v?: number): Verlauf[] {
   const o: Verlauf[] = []
-  for (const w of ws) { const s = w.entries.filter(e => e.id === id).flatMap(e => e.sets); if (s.length) o.push({ d: w.d, sets: s, at: w.start, modus: w.modus }) }
+  for (const w of ws) { const s = w.entries.filter(e => e.id === id && (v === undefined || e.v === undefined || e.v === v)).flatMap(e => e.sets); if (s.length) o.push({ d: w.d, sets: s, at: w.start, modus: w.modus }) }
   return o.sort((a, b) => a.at - b.at || (a.d < b.d ? -1 : 1))
 }
 /** Geschätzte Maximalkraft nach Epley, wie in openGym bei 12 Wiederholungen gedeckelt. */
@@ -21,8 +22,12 @@ const VERWANDT: Record<string, string[]> = { 2661: ['0180', '0218'], '0150': ['2
 export function zielgewicht(x: Slot, d: Pick<Daten, 'workouts' | 'fest'>, heute: string): Ziel {
   const u = UE[x.id]
   if (!u || !u.inc) return { w: 0, alt: 0, grund: 'ohne', text: 'Ohne Zusatzgewicht. Steigere die Wiederholungen.' }
-  const v = verlauf(d.workouts, x.id), l = v[v.length - 1], r = (w: number) => runde(w, u.inc, u.min), f = d.fest[x.id]
-  if (f && f.n === v.length) return { w: f.w, alt: f.w, grund: 'fest', text: 'Von dir so eingestellt.' }
+  const gesamt = verlauf(d.workouts, x.id), v = x.v === undefined ? gesamt : verlauf(d.workouts, x.id, x.v), l = v[v.length - 1], r = (w: number) => runde(w, u.inc, u.min), f = d.fest[x.id]
+  if (f && f.n === gesamt.length) return { w: f.w, alt: f.w, grund: 'fest', text: 'Von dir so eingestellt.' }
+  if (!l && gesamt.length) { // andere Ausführung derselben Übung: bewusst leichter anfangen
+    const z = gesamt[gesamt.length - 1], w = Math.min(Math.max(...gesamt.slice(-3).map(q => e1rm(q.sets))) / (1 + (x.hi + 3) / 30) * (abstand(z.d, heute) >= 28 ? .75 : .85), Math.max(...z.sets.map(s => s.w)))
+    if (w > 0) return { w: r(w), alt: 0, grund: 'neu', text: 'Neue Ausführung: Startgewicht aus deinen anderen Griffen oder Ständen geschätzt, bewusst vorsichtig.' }
+  }
   if (!l) {
     const n = (VERWANDT[x.id] ?? []).map(id => verlauf(d.workouts, id)).filter(q => q.length).sort((a, b) => b[b.length - 1].at - a[a.length - 1].at)[0]
     if (n) {
@@ -49,8 +54,8 @@ export function zielgewicht(x: Slot, d: Pick<Daten, 'workouts' | 'fest'>, heute:
 }
 
 /** Stillstand: drei Einheiten nacheinander ohne bessere geschätzte Maximalkraft als davor. */
-export function stillstand(ws: Workout[], id: string): boolean {
-  const v = verlauf(ws, id).filter(q => q.modus !== 'import').map(q => e1rm(q.sets)).filter(Boolean)
+export function stillstand(ws: Workout[], id: string, art?: number): boolean {
+  const v = verlauf(ws, id, art).filter(q => q.modus !== 'import').map(q => e1rm(q.sets)).filter(Boolean)
   if (v.length < 4) return false
   return Math.max(...v.slice(-3)) <= Math.max(...v.slice(0, -3)) * 1.005
 }

@@ -16,7 +16,7 @@ export function IsOnb({ v }: { v: V }) {
             {v.plates.map((p: V, i: number) => <div key={i} style={{ flex: 1, height: p.h, borderRadius: 8, background: p.c }} />)}
           </div>
           <h1 style={{ ...S.h1 }}>Dein Training. Dein Essen. Dein Handy.</h1>
-          <p style={{ ...S.p }}>In sieben kurzen Schritten entsteht dein eigener Plan. Jeder von euch richtet seine App selbst ein.</p>
+          <p style={{ ...S.p }}>In sieben kurzen Schritten lernt dich dein Coach kennen und baut daraus deinen Plan. Jeder von euch richtet seine App selbst ein.</p>
           <div style={{ ...S.card, display: 'flex', gap: 12, alignItems: 'flex-start' }}>
             <span style={{ color: v.acc }}><Ic n="lock" /></span>
             <div>
@@ -126,6 +126,7 @@ export function IsOnb({ v }: { v: V }) {
             <div style={{ ...S.muted, fontSize: 15 }}>Training</div>
             <div style={{ fontSize: 20, fontWeight: 600 }}>{v.planLine}</div>
             <div style={{ fontSize: 15, marginTop: 4 }}>{v.planSub}</div>
+            {!!v.planKey && <button onClick={v.planKeyTap} style={{ ...S.ghost, width: '100%', marginTop: 12 }}>Schlüssel eintragen</button>}
           </div>
           {!!v.noEd && <div style={{ ...S.card }}>
               <div style={{ ...S.muted, fontSize: 15 }}>Essen pro Tag</div>

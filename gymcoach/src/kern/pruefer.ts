@@ -1,8 +1,11 @@
 /* Der Prüfer steht zwischen KI und App. Alles, was die KI liefert, gilt als fremder Text. */
 import { aktuell, ziele } from './ernaehrung.ts'
-import { geeignet, wdh } from './plan.ts'
+import { AUSF } from './ausfuehrung.ts'
+import { bereiche, dauer, geeignet, uebungszahl } from './plan.ts'
+import { abstand } from './datum.ts'
+import { verlauf } from './steigerung.ts'
 import { STUDIE } from './studien.ts'
-import type { Aktion, Daten, EinheitName, Schritt, Slot } from './typen.ts'
+import type { Aktion, Auswertung, Daten, EinheitName, Lage, Schritt, Slot } from './typen.ts'
 import { UE, abgelehnt, passtGeraet, type Stelle } from './uebungen.ts'
 
 export const text = (x: unknown, max = 600): string => typeof x === 'string' ? x.replace(/[\u0000-\u0008\u000b-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]/g, '').replace(/\s*—\s*/g, ', ').trim().slice(0, max) : ''
@@ -25,7 +28,17 @@ export function pruefeAktion(x: unknown, d: Daten, jahr: number): Urteil {
       if (d.off !== null && u.weh.includes(d.off as Stelle)) return nein(`${u.n} belastet die schmerzende Stelle.`)
       const a = UE[alt]
       if (a && !u.p.some(g => a.p.includes(g))) return nein(`${u.n} trainiert andere Muskeln als ${a.n}.`)
-      return { ok: true, a: { typ: 'tausch', einheit: o.einheit, alt, neu, grund } }
+      const v = Number(o.v)
+      return { ok: true, a: { typ: 'tausch', einheit: o.einheit, alt, neu, v: AUSF[neu]?.[v] ? v : 0, grund } }
+    }
+    case 'wdh': case 'ausfuehrung': {
+      if (!E(o.einheit)) return nein('Unbekannte Einheit.')
+      const id = String(o.id), q = d.plan[o.einheit].find(y => y.id === id), u = UE[id]
+      if (!q || !u) return nein(`Übung ${text(id, 12)} steht nicht in Einheit ${o.einheit}.`)
+      if (o.typ === 'ausfuehrung') { const v = Number(o.v); return !Number.isInteger(v) || !AUSF[id]?.[v] ? nein(`${u.n}: Diese Ausführung gibt es nicht.`) : v === (q.v ?? 0) ? nein(`${u.n} läuft schon so.`) : { ok: true, a: { typ: 'ausfuehrung', einheit: o.einheit, id, v, grund } } }
+      const w = bereiche(u.art, d.profil.exp).find(b => b.join('-') === (typeof o.wdh === 'string' ? o.wdh : `${o.lo}-${o.hi}`))
+      if (!w) return nein(`${u.n}: Erlaubte Wiederholungen sind ${bereiche(u.art, d.profil.exp).map(b => b.join('-')).join(', ')}.`)
+      return w[0] === q.lo && w[1] === q.hi ? nein(`${u.n} hat diesen Bereich schon.`) : { ok: true, a: { typ: 'wdh', einheit: o.einheit, id, lo: w[0], hi: w[1], grund } }
     }
     case 'saetze': {
       if (!E(o.einheit)) return nein('Unbekannte Einheit.')
@@ -54,6 +67,15 @@ export function fremdeZahlen(antwort: string, fakten: string): string[] {
   for (const m of norm(antwort).matchAll(/(\d+(?:\.\d+)?)(?:\s*(?:bis|–|-)\s*(\d+(?:\.\d+)?))?\s*(kcal|kilokalorien|kg|kilo(?:gramm)?|g|gramm|%|prozent)(?![a-zäöü])/gi))
     for (const q of [m[1], m[2]]) if (q && !da.some(x => Math.abs(x - Number(q)) <= Math.max(.051, Number(q) * .01))) o.push(q.replace('.', ',') + ' ' + m[3])
   return [...new Set(o)]
+}
+
+/** Nur die Zahlen mit Einheit aus den Daten. Sonst deckt „vor 7 Tagen“ eine erfundene Aussage wie „7 kg Muskeln“. */
+export function belegteZahlen(x: unknown, key = ''): string {
+  const passt = /kg|gewicht|kcal|protein|fett|kohlenhydrat|prozent/i.test(key)
+  if (typeof x === 'number') return passt ? x + ' ' : ''
+  if (typeof x === 'string') return (x.match(/\d+(?:[.,]\d+)?(?=\s*(?:bis\s*\d+(?:[.,]\d+)?\s*)?(?:kcal|kg|kilo|g|%|prozent)(?![a-zäöü]))|\d+(?:[.,]\d+)?(?=x\d)/gi) ?? []).join(' ') + ' '
+  if (x && typeof x === 'object') return Object.entries(x).map(([k, v]) => belegteZahlen(v, Array.isArray(x) ? key : k)).join('')
+  return ''
 }
 
 export interface Antwort { text: string; src: string; tag: string; akt: Aktion | null; merken: string[]; fehler: string[] }
@@ -111,23 +133,56 @@ export function pruefeRezept(x: unknown, p: Daten['profil']): { r: KiRezept | nu
 }
 
 const BEIN = ['knie', 'huefte', 'gesaess'], DRUCK = ['druck', 'schraeg', 'ueberkopf'], ZUG = ['zugh', 'zugv']
-/** Ein KI-Plan muss dieselben Grundregeln erfüllen wie der Regelplan. */
-export function pruefePlan(x: unknown, regel: Record<EinheitName, Slot[]>, d: Daten): { plan: Record<EinheitName, Slot[]> | null; grund: string; fehler: string[] } {
-  const o = feld(x), frei = new Set(geeignet(d.profil, d.off).map(u => u.id)), fehler: string[] = [], plan = { A: [], B: [], C: [] } as Record<EinheitName, Slot[]>, woche: Record<string, number> = {}
+export interface KiPlan { plan: Record<EinheitName, Slot[]>; grund: string }
+/** Der KI-Plan: nur Übungen, Ausführungen und Bereiche aus dem Katalog, ausgewogen, in der gewünschten Zeit. */
+export function pruefePlan(x: unknown, d: Daten, fakten = ''): { plan: KiPlan['plan'] | null; grund: string; fehler: string[] } {
+  const o = feld(x), p = d.profil, liste = geeignet(p, d.off), frei = new Set(liste.map(u => u.id)), fehler: string[] = [], plan = { A: [], B: [], C: [] } as KiPlan['plan'], woche: Record<string, number> = {}, soll = Math.min(uebungszahl(p), liste.length)
+  // Begründungen sind nur Text: Mit erfundenen Zahlen oder Quellen fallen sie weg, der Plan bleibt
+  const sauber = (t: string) => fremdeZahlen(t, fakten).length || /et al\.|doi\.org|pubmed|https?:|studie/i.test(t) || (/\d\s*(kcal|kalorien)/i.test(t)) ? '' : t
   for (const e of ['A', 'B', 'C'] as const) {
     const l = (Array.isArray(o[e]) ? o[e] : []).map(feld), da = new Set<string>()
-    if (Math.abs(l.length - regel[e].length) > 1 || !l.length) fehler.push(`Einheit ${e} braucht etwa ${regel[e].length} Übungen.`)
+    if (Math.abs(l.length - soll) > 1 || !l.length) fehler.push(`Einheit ${e} braucht etwa ${soll} Übungen.`)
     for (const q of l) {
-      const id = String(q.id), s = Number(q.s), u = UE[id]
+      const id = String(q.id), s = Number(q.s), v = Number(q.v), u = UE[id], w = /^(\d+)-(\d+)$/.exec(String(q.wdh)), b = u && w && bereiche(u.art, p.exp).find(([lo, hi]) => lo === Number(w[1]) && hi === Number(w[2]))
       if (!u || !frei.has(id)) { fehler.push(`Übung ${text(id, 12)} ist nicht erlaubt.`); continue }
       if (da.has(id)) { fehler.push(`${u.n} steht doppelt in Einheit ${e}.`); continue }
-      if (!Number.isInteger(s) || s < 1 || s > 4) { fehler.push(`${u.n}: 2 bis 4 Sätze.`); continue }
-      da.add(id); const [lo, hi] = wdh(u.art, d.profil.goal); plan[e].push({ id, s, lo, hi, art: u.art }); for (const g of u.p) woche[g] = (woche[g] ?? 0) + s
+      if (!Number.isInteger(s) || s < 2 || s > 4) { fehler.push(`${u.n}: 2 bis 4 Sätze.`); continue }
+      if (!Number.isInteger(v) || !AUSF[id]?.[v]) { fehler.push(`${u.n}: Ausführung ${text(String(q.v), 5)} gibt es nicht.`); continue }
+      if (!b) { fehler.push(`${u.n}: Erlaubte Wiederholungen sind ${bereiche(u.art, p.exp).map(y => y.join('-')).join(', ')}.`); continue }
+      const g = sauber(text(q.warum, 160))
+      da.add(id); plan[e].push({ id, v, s, lo: b[0], hi: b[1], art: u.art, ...(g ? { g } : {}) }); for (const m of u.p) woche[m] = (woche[m] ?? 0) + s
     }
-    const hat = (m: string[], f: Slot[]) => f.some(y => m.includes(UE[y.id].mu))
-    for (const [m, n] of [[BEIN, 'Beinübung'], [DRUCK, 'Druckübung'], [ZUG, 'Zugübung']] as [string[], string][]) if (hat(m, regel[e]) && !hat(m, plan[e])) fehler.push(`In Einheit ${e} fehlt eine ${n}.`)
-    if (plan[e].reduce((a, y) => a + y.s, 0) > regel[e].reduce((a, y) => a + y.s, 0) + 3) fehler.push(`Einheit ${e} dauert zu lange.`)
+    const hat = (m: string[], f: { id: string }[]) => f.some(y => m.includes(UE[y.id].mu))
+    for (const [m, n] of [[BEIN, 'große Beinübung'], [DRUCK, 'Druckübung'], [ZUG, 'Zugübung']] as [string[], string][]) if (hat(m, liste) && !hat(m, plan[e])) fehler.push(`In Einheit ${e} fehlt eine ${n}.`)
+    if (dauer(plan[e]) > p.dur + 5) fehler.push(`Einheit ${e} dauert etwa ${dauer(plan[e])} Minuten, erlaubt sind ${p.dur}. Nimm Sätze heraus.`)
   }
-  for (const [g, n] of Object.entries(woche)) if (n > 20) fehler.push(`${g}: höchstens 20 Sätze pro Woche.`)
-  return { plan: fehler.length ? null : plan, grund: text(o.grund, 400), fehler: [...new Set(fehler)] }
+  for (const [g, n] of Object.entries(woche)) if (n * p.days / 3 > 20) fehler.push(`${g}: höchstens 20 Sätze pro Woche.`)
+  return { plan: fehler.length ? null : plan, grund: sauber(text(o.grund, 500)), fehler: [...new Set(fehler)] }
+}
+
+export interface KiAuswertung { a: Omit<Auswertung, 'at' | 'ch'>; klein: Aktion[]; gross: Aktion | null }
+/** Leistungsauswertung: Text wie jede Antwort geprüft, höchstens drei Änderungen, nur an Übungen mit genug Daten. */
+export function pruefeAuswertung(x: unknown, d: Daten, jahr: number, heute: string, fakten: string): { r: KiAuswertung | null; fehler: string[] } {
+  const o = feld(x), t = pruefeAntwort({ antwort: o.text, quelle: o.quelle }, d, jahr, fakten), fehler = [...t.fehler], klein: Aktion[] = [], gross: Aktion[] = [], da = new Set<string>(), lage = String(o.lage) as Lage
+  if (!['auf_kurs', 'zu_langsam', 'zu_schnell', 'unklar'].includes(lage)) fehler.push('lage fehlt.')
+  const l = (Array.isArray(o.aenderungen) ? o.aenderungen : []).map(feld)
+  if (l.length > 3) fehler.push('Höchstens drei Änderungen.')
+  for (const q of l.slice(0, 3)) {
+    if (!['saetze', 'wdh', 'ausfuehrung', 'tausch', 'kalorien'].includes(String(q.typ))) { fehler.push('Unbekannte Änderung.'); continue }
+    const u = pruefeAktion(q, d, jahr); if (!u.ok) { fehler.push(u.warum); continue }
+    const a = u.a, grund = fremdeZahlen(a.grund, fakten).length ? '' : a.grund, b = { ...a, grund } as Aktion
+    if (b.typ === 'kalorien') { if (d.kadjAm && abstand(d.kadjAm, heute) < 14) { fehler.push('Das Kalorienziel wurde vor weniger als zwei Wochen geändert. Erst abwarten.'); continue } gross.push(b); continue }
+    const id = b.typ === 'tausch' ? b.alt : 'id' in b ? b.id : '', n = UE[id]?.n ?? id, e = 'einheit' in b ? b.einheit : 'A'
+    if (da.has(id)) { fehler.push(`${n}: nur eine Änderung auf einmal.`); continue }
+    da.add(id)
+    if (verlauf(d.workouts, id).filter(w => w.modus !== 'import').length < 2) { fehler.push(`${n}: Es gibt noch keine zwei Trainings dazu. Nichts ändern.`); continue }
+    if (b.typ === 'saetze' && b.s > (d.plan[e].find(y => y.id === id)?.s ?? 0)) {
+      if (dauer(d.plan[e].map(y => y.id === id ? { ...y, s: b.s } : y)) > d.profil.dur + 5) { fehler.push(`Einheit ${e} würde zu lang.`); continue }
+      const zuviel = UE[id].p.find(m => (Object.values(d.plan).flat().filter(y => UE[y.id]?.p.includes(m)).reduce((q2, y) => q2 + y.s, 0) + 1) * d.profil.days / 3 > 20)
+      if (zuviel) { fehler.push(`${zuviel}: höchstens 20 Sätze pro Woche.`); continue }
+    }
+    (b.typ === 'tausch' ? gross : klein).push(b)
+  }
+  if (gross.length > 1) fehler.push('Höchstens eine große Änderung (Tausch oder Kalorien).')
+  return { r: fehler.length ? null : { a: { lage, t: t.text, src: t.src, tag: t.tag }, klein, gross: gross[0] ?? null }, fehler: [...new Set(fehler)] }
 }

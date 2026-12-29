@@ -1,5 +1,5 @@
 import { S } from '../stil.ts'
-import { Ic } from '../teile.tsx'
+import { Ic, PlanKarte } from '../teile.tsx'
 import type { V } from '../ansicht.ts'
 
 export function IsPlan({ v }: { v: V }) {
@@ -12,6 +12,7 @@ export function IsPlan({ v }: { v: V }) {
       {v.kinds.map((q: V, i: number) => <button key={i} onClick={q.tap} aria-pressed={q.on} style={{ ...S.segb, background: q.bg, color: q.fg }}>{q.t}</button>)}
     </div>
     {!!v.isKraft && <>
+      <PlanKarte k={v.planKarte} acc={v.acc} />
       <div style={{ ...S.seg }}>
         {v.units.map((q: V, i: number) => <button key={i} onClick={q.tap} aria-pressed={q.on} style={{ ...S.segb, background: q.bg, color: q.fg }}>{'Einheit '}{q.t}</button>)}
       </div>
@@ -57,21 +58,24 @@ export function IsPlan({ v }: { v: V }) {
         <p style={{ margin: 0, fontSize: 12, lineHeight: 1.4, ...S.muted }}>Figur in Blender erstellt. Körperdaten: BodyParts3D © DBCLS und HuBMAP Human Reference Atlas (<a href="https://creativecommons.org/licenses/by/4.0/deed.de" target="_blank" rel="noopener" style={{ color: 'inherit' }}>CC BY 4.0</a>{'), MakeHuman (CC0), über '}<a href="https://github.com/MervinR07/open-anatomy-3d" target="_blank" rel="noopener" style={{ color: 'inherit' }}>open-anatomy-3d</a>. Bearbeitet: geglättet, angezogen, Muskeln ergänzt.</p>
       </>}
       {!!v.pvEx && <>
-        <div style={{ ...S.muted, fontSize: 15, marginTop: -4 }}>{v.vorher}</div>
-        <div style={{ background: '#181B18', borderRadius: 16, padding: '2px 16px' }}>
+        {!!v.planDa && <div style={{ ...S.muted, fontSize: 15, marginTop: -4 }}>{v.vorher}</div>}
+        {!!v.exs.length && <div style={{ background: '#181B18', borderRadius: 16, padding: '2px 16px' }}>
           {v.exs.map((e: V, i: number) => <button key={i} onClick={e.open} style={{ width: '100%', border: 0, borderTop: e.line, background: 'transparent', color: 'inherit', font: 'inherit', textAlign: 'left', minHeight: 66, padding: '10px 0', display: 'flex', alignItems: 'center', gap: 12 }}>
             <span style={{ width: 44, height: 44, flex: 'none', borderRadius: 12, background: '#232723', color: v.acc, display: 'grid', placeItems: 'center' }}>
               <svg width={20} height={20} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4l13 8-13 8z" /></svg>
             </span>
-            <span style={{ flex: 1 }}><span style={{ fontWeight: 500 }}>{e.n}</span><br /><span style={{ ...S.muted, fontSize: 15 }}>{e.m}</span></span>
+            <span style={{ flex: 1 }}><span style={{ fontWeight: 500 }}>{e.n}</span><br /><span style={{ fontSize: 15, color: v.acc }}>{e.v}</span><br /><span style={{ ...S.muted, fontSize: 14 }}>{e.m}</span></span>
             <span style={{ ...S.num, fontSize: 18, textAlign: 'right' }}>{e.scheme}<br /><span style={{ ...S.muted }}>{e.w}</span></span>
           </button>)}
-        </div>
+        </div>}
+        {!!v.planFehlt && <p style={{ margin: 0, fontSize: 15, color: '#FFB13D' }}>{v.planFehlt}</p>}
+        {!!v.kannDazu && <button onClick={v.planDazu} style={{ ...S.ghost, width: '100%' }}>{v.dazuT}</button>}
+        {!!v.planGrund && <div style={{ ...S.card }}><b style={{ fontWeight: 600 }}>So hat dein Coach geplant</b><p style={{ margin: '6px 0 0', fontSize: 15 }}>{v.planGrund}</p></div>}
       </>}
-      {!!v.unlocked && <button onClick={v.startWorkout} style={{ ...S.primary, background: v.acc }}>{'Einheit '}{v.unit}{' starten'}</button>}
+      {!!v.unlocked && !!v.exs.length && <button onClick={v.startWorkout} style={{ ...S.primary, background: v.acc }}>{'Einheit '}{v.unit}{' starten'}</button>}
       <div style={{ display: 'flex', gap: 10 }}>
         <button onClick={v.askChange} style={{ ...S.ghost, flex: 1 }}>Coach fragen</button>
-        <button onClick={v.planNeu} style={{ ...S.ghost, flex: 1 }}>Plan neu erstellen</button>
+        {!!v.planDa && <button onClick={v.planNeu} style={{ ...S.ghost, flex: 1 }}>Plan neu erstellen</button>}
       </div>
     </>}
     {!!v.isCardioPlan && <>

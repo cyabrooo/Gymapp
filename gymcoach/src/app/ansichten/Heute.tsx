@@ -1,5 +1,5 @@
 import { S } from '../stil.ts'
-import { Ic, Figur } from '../teile.tsx'
+import { Ic, Figur, PlanKarte } from '../teile.tsx'
 import type { V } from '../ansicht.ts'
 
 export function IsToday({ v }: { v: V }) {
@@ -23,7 +23,8 @@ export function IsToday({ v }: { v: V }) {
         <button onClick={v.openTalk} style={{ ...S.ghost, display: 'inline-flex', alignItems: 'center', gap: 8 }}><Ic n="mic" s={18} />Sprechen</button>
       </div>
     </div>
-    <div style={{ background: v.acc, color: '#10140A', borderRadius: 20, padding: 18 }}>
+    <PlanKarte k={v.planKarte} acc={v.acc} />
+    {!v.ohnePlan && <div style={{ background: v.acc, color: '#10140A', borderRadius: 20, padding: 18 }}>
       <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between' }}>
         <span style={{ fontWeight: 500 }}>{v.unitZeile}</span>
         <span style={{ ...S.num, fontSize: 20 }}>{v.unitMin}{' min'}</span>
@@ -37,7 +38,7 @@ export function IsToday({ v }: { v: V }) {
         <button onClick={v.startWorkout} style={{ ...S.primary, background: '#10140A', color: '#F3F5F0', marginTop: 10 }}>{v.startLabel}</button>
         <button onClick={v.goCardio} style={{ ...S.link, width: '100%', color: '#10140A', margin: '4px 0 -8px' }}>Heute lieber nur Cardio</button>
       </>}
-    </div>
+    </div>}
     {!!v.speicherFehler && <div role="alert" style={{ background: '#3A1F1A', borderRadius: 14, padding: '14px 16px' }}>{v.speicherFehler}</div>}
     {!!v.wkRemind && <div style={{ ...S.card }}>
         <b style={{ fontWeight: 600, fontSize: 18 }}>Dein Wochen-Check ist offen</b>

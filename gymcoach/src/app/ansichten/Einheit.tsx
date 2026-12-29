@@ -27,10 +27,11 @@ export function IsWork({ v }: { v: V }) {
         </div>}
       <div>
         <h1 style={{ ...S.num, fontSize: 36, lineHeight: 1.05, margin: 0 }}>{v.cur.n}</h1>
+        {!!v.cur.v && <div style={{ color: v.acc, fontSize: 18, fontWeight: 500, marginTop: 4 }}>{v.cur.v}</div>}
         <div style={{ ...S.muted, marginTop: 4 }}>{v.cur.m}{'. Ziel: '}{v.cur.scheme}<br />{'Pause '}{v.pauseNow}{' min. '}{v.pauseWhy}</div>
         <button onClick={v.showCur} style={{ ...S.ghost, marginTop: 12, display: 'inline-flex', alignItems: 'center', gap: 8 }}><svg width={18} height={18} viewBox="0 0 24 24" fill={v.acc} aria-hidden="true"><path d="M7 4l13 8-13 8z" /></svg>Ausführung ansehen</button>
       </div>
-      <div style={{ background: '#181B18', borderRadius: 14, padding: '12px 16px', fontSize: 15 }}>{v.cur.tip}{!!v.cur.warum && <div style={{ ...S.muted, marginTop: 6 }}>{v.cur.warum}</div>}</div>
+      <div style={{ background: '#181B18', borderRadius: 14, padding: '12px 16px', fontSize: 15 }}>{(v.cur.tip ?? []).map(([t, x]: [string, string]) => <div key={t}><span style={{ ...S.muted }}>{t}: </span>{x}</div>)}{!!v.cur.warum && <div style={{ ...S.muted, marginTop: 6 }}>{v.cur.warum}</div>}</div>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
         {v.sets.map((s: V, i: number) => <div key={i} style={{ background: s.bg, borderRadius: 16, padding: 8, display: 'flex', alignItems: 'center', gap: 6 }}>
           <div style={{ flex: 1.15, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>

@@ -5,11 +5,12 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 const hier = join(dirname(fileURLToPath(import.meta.url)), '..'), kat = join(hier, '../catalogue'), aus = join(hier, 'public')
 const ids = [...readFileSync(join(hier, 'src/kern/uebungen.ts'), 'utf8').matchAll(/^\s*U\('(\d+)'/gm)].map(m => m[1])
+const clips = [...ids, ...[...readFileSync(join(hier, 'src/kern/ausfuehrung.ts'), 'utf8').matchAll(/', '(\d+)'\)/g)].map(m => m[1])]
 const hevy = await import('../../frontend/src/lib/hevy-id-map.js').then(m => Object.values(m.HEVY_TITLE_MAP)), de = JSON.parse(readFileSync(join(kat, 'i18n/de.json'), 'utf8'))
 rmSync(join(aus, 'medien'), { recursive: true, force: true })
 for (const [o, e] of [['clip', 'mp4'], ['still', 'webp']]) {
   mkdirSync(join(aus, 'medien', o), { recursive: true })
-  for (const id of ids) { const q = join(kat, 'media', o, `${id}.${e}`); if (!existsSync(q)) throw Error('Medium fehlt: ' + q); cpSync(q, join(aus, 'medien', o, `${id}.${e}`)) }
+  for (const id of clips) { const q = join(kat, 'media', o, `${id}.${e}`); if (!existsSync(q)) throw Error('Medium fehlt: ' + q); cpSync(q, join(aus, 'medien', o, `${id}.${e}`)) }
 }
 cpSync(join(kat, 'media/NOTICE.md'), join(aus, 'medien/NOTICE.md'))
 mkdirSync(join(aus, 'daten'), { recursive: true })
@@ -17,4 +18,4 @@ writeFileSync(join(aus, 'daten/uebungen.json'), JSON.stringify({
   namen: Object.fromEntries([...new Set(hevy)].filter(id => de[id]).map(id => [id, de[id].name])),
   texte: Object.fromEntries(ids.filter(id => de[id]?.instructions).map(id => [id, de[id].instructions.join('\n')]))
 }))
-console.log(`${ids.length} Übungen mit Clip und Standbild bereit`)
+console.log(`${ids.length} Übungen, ${clips.length} Clips und Standbilder bereit`)

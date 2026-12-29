@@ -1,5 +1,5 @@
 import { S } from '../stil.ts'
-import { Figur, Clip } from '../teile.tsx'
+import { Figur, Clip, Ic } from '../teile.tsx'
 import type { V } from '../ansicht.ts'
 
 export function ShSources({ v }: { v: V }) {
@@ -55,14 +55,23 @@ export function ShFigs({ v }: { v: V }) {
 
 export function ShEx({ v }: { v: V }) {
   return <>
-    <Clip id={v.info.id} laeuft={v.vid} langsam={v.slow} name={v.info.n} tap={v.vidTap} />
+    <Clip key={v.info.id} id={v.info.id} laeuft={v.vid} langsam={v.slow} name={v.info.n} tap={v.vidTap} />
     <div style={{ ...S.seg }}>
       {v.speeds.map((q: V, i: number) => <button key={i} onClick={q.tap} aria-pressed={q.on} style={{ ...S.segb, background: q.bg, color: q.fg }}>{q.t}</button>)}
     </div>
     <div style={{ ...S.muted }}>{v.info.m}</div>
-    <p style={{ margin: 0 }}>{v.info.tip}</p>
+    {v.varianten.length > 0 && <div>
+      <h2 style={{ ...S.h3, marginTop: 0 }}>{v.nurHeute ? 'Ausführung, nur für heute' : 'Ausführung'}</h2>
+      <div style={{ ...S.wrap, marginTop: 8 }}>{v.varianten.map((q: V, i: number) => <button key={i} onClick={q.tap} aria-pressed={q.on} style={{ ...S.chip, fontSize: 15, padding: '0 12px', background: q.bg, color: q.fg }}>{q.t}</button>)}</div>
+    </div>}
+    <div style={{ background: '#232723', borderRadius: 14, padding: '4px 16px 12px' }}>
+      {!v.varianten.length && <b style={{ fontWeight: 600, display: 'block', marginTop: 10 }}>{v.info.v}</b>}
+      {(v.info.d ?? []).map(([t, x]: [string, string]) => <div key={t} style={{ marginTop: 10 }}><div style={{ ...S.muted, fontSize: 14 }}>{t}</div><div>{x}</div></div>)}
+      {!!v.info.zusatz && <div style={{ ...S.muted, fontSize: 14, marginTop: 10 }}>{v.info.zusatz}</div>}
+    </div>
+    {!!v.info.g && <p style={{ margin: 0 }}><b style={{ fontWeight: 600, color: v.acc }}>Warum für dich: </b>{v.info.g}</p>}
     {!!v.info.text && <details style={{ fontSize: 15 }}>
-        <summary style={{ minHeight: 44, display: 'flex', alignItems: 'center', color: v.acc }}>Ausführliche Anleitung</summary>
+        <summary style={{ minHeight: 44, display: 'flex', alignItems: 'center', color: v.acc }}>Ausführliche Anleitung zur Grundform</summary>
         <p style={{ margin: 0, whiteSpace: 'pre-line', color: '#C6CCC0' }}>{v.info.text}</p>
       </details>}
     <div style={{ display: 'flex', gap: 28 }}>
@@ -70,6 +79,34 @@ export function ShEx({ v }: { v: V }) {
       <div><div style={{ ...S.num, fontSize: 28 }}>{v.info.w}</div><div style={{ ...S.muted, fontSize: 14 }}>{v.info.wT}</div></div>
       <div><div style={{ ...S.num, fontSize: 28 }}>{v.infoPause}</div><div style={{ ...S.muted, fontSize: 14 }}>Pause, min</div></div>
     </div>
+    {!!v.planEdit && <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+        <span style={{ flex: 1 }}>Sätze</span>
+        <button style={{ ...S.step }} aria-label="weniger Sätze" onClick={v.eMinus}><Ic n="minus" /></button>
+        <span style={{ ...S.num, fontSize: 26, width: 40, textAlign: 'center' }}>{v.eS}</span>
+        <button style={{ ...S.step }} aria-label="mehr Sätze" onClick={v.ePlus}><Ic n="plus" /></button>
+      </div>
+      <div>Wiederholungen</div>
+      <div style={{ ...S.wrap }}>{v.eWdh.map((q: V, i: number) => <button key={i} onClick={q.tap} aria-pressed={q.on} style={{ ...S.chip, fontSize: 15, padding: '0 12px', background: q.bg, color: q.fg }}>{q.t}</button>)}</div>
+      <div style={{ ...S.muted, fontSize: 14 }}>{v.ePos}. Die ersten drei Übungen bilden die Kurzversion.</div>
+      <div style={{ display: 'flex', gap: 8 }}>
+        <button onClick={v.eHoch} style={{ ...S.ghost, flex: 1 }}>Früher</button>
+        <button onClick={v.eRunter} style={{ ...S.ghost, flex: 1 }}>Später</button>
+        <button onClick={v.eWeg} style={{ ...S.ghost, flex: 1, color: '#FF9B8A' }}>Entfernen</button>
+      </div>
+    </div>}
     {!!v.canSwap && <button onClick={v.swapEx} style={{ ...S.primary, background: '#333833', color: '#F3F5F0' }}>{'Gegen '}{v.info.alt}{' tauschen'}</button>}
+  </>
+}
+
+export function ShWahl({ v }: { v: V }) {
+  return <>
+    <p style={{ ...S.muted, margin: 0, fontSize: 15 }}>{v.wahlT}</p>
+    {v.wahl.map((g: V) => <div key={g.n}>
+      <h2 style={{ ...S.h3, marginTop: 0 }}>{g.n}</h2>
+      {g.l.map((x: V) => <button key={x.n} onClick={x.tap} style={{ width: '100%', border: 0, borderTop: '1px solid #333833', background: 'transparent', color: 'inherit', font: 'inherit', textAlign: 'left', minHeight: 56, padding: '8px 0', display: 'flex', alignItems: 'center', gap: 10 }}>
+        <span style={{ flex: 1 }}>{x.n}<br /><span style={{ ...S.muted, fontSize: 14 }}>{x.d}</span></span><span style={{ color: v.acc }}><Ic n="plus" /></span>
+      </button>)}
+    </div>)}
   </>
 }
