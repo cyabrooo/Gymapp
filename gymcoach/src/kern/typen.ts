@@ -37,7 +37,7 @@ export interface Laufend { unit: EinheitName; modus: 'voll' | 'kurz' | 'reise'; 
 
 export interface Naehr { k: number; p: number; c: number; f: number }
 export interface Lebensmittel extends Naehr { n: string; id: string; q: 'BLS' | 'OFF' | 'eigen' | 'KI'; port?: [string, number][]; ean?: string }
-export interface Zutat extends Naehr { n: string; g: number; ref?: string; sicher?: boolean } // Nährwerte für g Gramm
+export interface Zutat extends Naehr { n: string; g: number; ref?: string; sicher?: boolean; ki?: boolean } // ki: Werte von der KI geschätzt. Nährwerte für g Gramm
 export interface Gegessen extends Naehr { n: string; g: number | null; prep?: number; ref?: string }
 export interface Rezept { id: number; n: string; por: number; it: Zutat[]; st?: Schritt[]; min?: number; shot?: boolean; ml?: number[]; ki?: boolean }
 export interface Schritt { t: string; min: number; tip: string }

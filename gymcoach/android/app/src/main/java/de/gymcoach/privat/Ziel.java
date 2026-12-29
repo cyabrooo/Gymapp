@@ -19,7 +19,7 @@ final class Ziel {
     static Ziel von(String z, String pfad) {
         String p = pfad == null ? "" : pfad;
         switch (z == null ? "" : z) {
-            case "or/chat": return new Ziel("https://openrouter.ai/api/v1/chat/completions", "or", "POST", 4 << 20, 90_000);
+            case "or/chat": return new Ziel("https://openrouter.ai/api/v1/chat/completions", "or", "POST", 4 << 20, 150_000);
             case "or/modelle": return new Ziel("https://openrouter.ai/api/v1/models", "", "GET", 12 << 20, 30_000);
             case "or/key": return new Ziel("https://openrouter.ai/api/v1/key", "or", "GET", 1 << 20, 20_000);
             case "el/stimmen": return new Ziel("https://api.elevenlabs.io/v2/voices?page_size=30", "el", "GET", 4 << 20, 20_000);

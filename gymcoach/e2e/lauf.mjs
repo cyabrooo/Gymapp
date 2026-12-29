@@ -108,6 +108,28 @@ const F = {
     const k = JSON.parse(h.rufe.find(x => x.ziel === 'or/chat').k); muss(k.provider.data_collection === 'deny' && k.provider.zdr === true && k.response_format.json_schema.strict, 'Anfrage ohne Schutz')
     art = 'anderes'; await h.s.reload(); await h.s.getByRole('navigation').waitFor(); await h.tab('Essen'); await h.tipp('Foto'); await h.wahl(() => h.tipp('Foto aufnehmen'), { name: 'a.png', mimeType: 'image/png', buffer: PNG }); await h.da('erkenne ich kein Essen'); await h.zu()
   },
+  'Tortenfoto: alles hat Kalorien, auch Geschätztes': async () => {
+    const per = (kcal, protein, kohlenhydrate, fett) => ({ kcal, protein, kohlenhydrate, fett }), h = await handy({ keys: ['or'], netz: { 'or/chat': () => ki({ art: 'essen', name: 'Törtchen', portionen: 1, zutaten: [{ name: 'Mousse au chocolat', gramm: 80, sicher: true, pro100: per(300, 5, 26, 20) }, { name: 'Haselnusscreme, aufgeschlagen', gramm: 30, sicher: false, pro100: per(420, 5, 30, 31) }, { name: 'Zaubertaler Knusperhülle', gramm: 20, sicher: false, pro100: per(530, 6, 55, 32) }, { name: 'Haselnüsse', gramm: 5, sicher: true, pro100: per(644, 12, 11, 62) }], pro100: per(0, 0, 0, 0), hinweis: '' }) } })
+    await h.tab('Essen'); await h.tipp('Foto'); await h.wahl(() => h.tipp('Foto aufnehmen'), { name: 'a.png', mimeType: 'image/png', buffer: PNG }); await h.da('Zaubertaler'); await h.da(/Zusammen etwa/); await h.bild('torte')
+    const t = await h.text(), z = Number(/Zusammen etwa ([\d.]+) kcal/.exec(t)?.[1]); muss(z > 350 && z < 650, 'Summe ' + z); muss(/etwa 106 kcal, geschätzt/.test(t) && !/zählt nicht/.test(t), 'Hülle ohne Kalorien'); await h.tipp(/eintragen$/); await h.s.waitForTimeout(300); const l = Object.values(Object.values((await h.daten()).essen)[0])[0]; muss(l.length === 4 && l.every(x => x.k > 0), 'Nicht alles eingetragen'); await h.zu()
+  },
+  'KI denkt nach: genug Platz, zweiter Versuch, Fehler mit Status 200, Funkloch': async () => {
+    const leer = { choices: [{ finish_reason: 'length', message: { content: '' } }], usage: { cost: .01 } }; let l = []
+    const h = await handy({ keys: ['or'], netz: { 'or/chat': () => { const x = l.shift(); if (!x) throw 0; return x } } }); await h.tab('Coach'); const letzte = () => JSON.parse(h.rufe.filter(x => x.ziel === 'or/chat').at(-1).k)
+    l = [ki(sagt('Gern.'))]; muss((await h.frag('Was meinst du zu Pflanzen?')).t === 'Gern.', 'Antwort fehlt'); let k = letzte(); muss(k.max_tokens >= 4900 && k.reasoning.effort === 'low', 'Zu wenig Platz: ' + k.max_tokens)
+    l = [leer, ki(sagt('Doch noch.'))]; muss((await h.frag('Warum sind Pflanzen gut?')).t === 'Doch noch.', 'Kein zweiter Versuch'); k = letzte(); muss(k.max_tokens > 15000 && k.reasoning.effort === 'low', 'Zweiter Versuch ohne mehr Platz'); muss(Math.abs((await h.daten()).verbrauch.T - .018) < 1e-9, 'Leere Antwort nicht gebucht')
+    l = [leer, leer]; muss(/nicht fertig/.test((await h.frag('Und Bäume?')).t), 'Kein klarer Hinweis')
+    l = [{ error: { code: 402, message: 'x' } }]; muss(/Guthaben/.test((await h.frag('Und Gras?')).t), 'Fehler im Text nicht erkannt')
+    l = [null, ki(sagt('Wieder da.'))]; muss((await h.frag('Und Moos?')).t === 'Wieder da.', 'Funkloch nicht überbrückt'); await h.zu()
+  },
+  'Vorschläge nur im leeren Chat': async () => {
+    const h = await handy({ keys: ['or'], netz: { 'or/chat': () => ki(sagt('Gern.')) } }), da = () => h.k('Warum so viel Protein?').isVisible(); await h.tab('Coach'); muss(await da(), 'Am Anfang fehlen sie')
+    const f = h.s.getByLabel('Frage an den Coach'); await f.fill('H'); await h.s.waitForTimeout(100); muss(!await da(), 'Beim Tippen noch da'); await f.fill(''); await h.s.waitForTimeout(100); muss(await da(), 'Kommen nicht zurück'); await h.frag('Hallo'); await h.s.waitForTimeout(100); muss(!await da(), 'Nach der Antwort noch da'); await h.bild('chat-ohne'); await h.zu()
+  },
+  'Suche: „Skyr aldi“ findet Skyr und sucht Marken selbst': async () => {
+    const pr = (product_name, brands) => ({ code: '4061458000000', product_name, brands, nutriments: { 'energy-kcal_100g': 62, proteins_100g: 11, carbohydrates_100g: 4, fat_100g: .2 } }), h = await handy({ netz: { 'off/suche': (_k, _p, n) => n === 1 ? { status: 503 } : { products: [pr('Skyr Natur', 'Milsani'), pr('Hirtenkäse', 'Aldi')] } } })
+    await h.tab('Essen'); await h.tipp('Suchen'); await h.s.locator('[role=dialog] input').first().fill('Skyr aldi'); await h.da(/^Skyr/); await h.da('Skyr Natur, Milsani'); await h.bild('skyr'); muss(!/Hirtenkäse/.test(await h.text()), 'Unpassendes gezeigt'); await h.zu()
+  },
   'KI-Rezept: Allergie wird abgelehnt, dann korrigiert': async () => {
     const r = z => ({ name: 'Schnelle Pfanne', minuten: 20, portionen: 1, zutaten: [{ name: 'Reis, roh', gramm: 80 }, { name: z, gramm: 150 }], schritte: [{ text: 'Reis kochen.', minuten: 12, tipp: '' }, { text: 'Alles braten.', minuten: 0, tipp: '' }] })
     const h = await handy({ keys: ['or'], aendern: d => { d.profil.allergy[0] = true }, netz: { 'or/chat': (_k, _p, n) => ki(r(n === 1 ? 'Feta' : 'Kichererbsen, Dose')) } })

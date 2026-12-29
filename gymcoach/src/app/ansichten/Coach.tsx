@@ -89,9 +89,9 @@ export function IsCoach({ v }: { v: V }) {
         </div>}
       {v.msgs.map((m: V, i: number) => <div key={i} style={{ alignSelf: m.side, maxWidth: 300, borderRadius: 18, padding: '12px 16px', background: m.bg, color: m.fg }}>{m.t}{!!m.tag && <div style={{ ...S.muted, fontSize: 14, marginTop: 6 }}>{m.tag}</div>}{!!m.src && <button onClick={v.openSources} style={{ ...S.link, display: 'block', padding: 0, color: v.acc, textAlign: 'left' }}>{'Quelle: '}{m.src}</button>}{!!m.akt && <button onClick={m.aktGo} style={{ ...S.ghost, marginTop: 10, width: '100%', background: v.acc, color: '#10140A' }}>{m.akt}</button>}</div>)}
       {!!v.denkt && <div role="status" style={{ alignSelf: 'flex-start', borderRadius: 18, padding: '12px 16px', background: '#181B18', color: '#A3AA9E' }}>Ich prüfe deine Daten …</div>}
-      <div style={{ ...S.wrap }}>
+      {!!v.quick.length && <div style={{ ...S.wrap }}>
         {v.quick.map((q: V, i: number) => <button key={i} onClick={q.tap} style={{ ...S.chip, background: '#232723', color: '#F3F5F0' }}>{q.t}</button>)}
-      </div>
+      </div>}
       <div style={{ display: 'flex', gap: 8 }}>
         <input aria-label="Frage an den Coach" value={v.draft} onChange={v.setDraft} onKeyDown={v.taste} enterKeyHint="send" placeholder={v.dicPh} style={{ ...S.input, flex: 1, minWidth: 0 }} />
         <button onClick={v.dicTap} aria-label={v.dicL} aria-pressed={v.dic} style={{ width: 52, height: 52, flex: 'none', border: 0, borderRadius: 14, background: v.dicBg, color: v.dicFg, display: 'grid', placeItems: 'center' }}>

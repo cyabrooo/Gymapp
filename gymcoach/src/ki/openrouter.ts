@@ -36,19 +36,28 @@ export function neueres(l: Modell[], w: number, extra: Record<string, string>): 
   }
   return null
 }
-/** Grobe Monatskosten: 60 Planfragen und 90 kurze Fragen oder Fotos, je rund 6.000 Token Eingabe. */
+/** Grobe Monatskosten: 60 Planfragen und 90 kurze Fragen oder Fotos, je rund 6.000 Token Eingabe. Die Ausgabe enthält das Nachdenken, das mitbezahlt wird (Annahme: 1.500 und 500 Token). */
 export function monatskosten(l: Modell[], w: number, extra: Record<string, string>): number | null {
   const a = waehleModell(l, w, 'plan', extra), b = waehleModell(l, w, 'kurz', extra)
-  return a && b ? 60 * (6000 * preis(a).e + 600 * preis(a).a) + 90 * (6000 * preis(b).e + 350 * preis(b).a) : null
+  return a && b ? 60 * (6000 * preis(a).e + 2100 * preis(a).a) + 90 * (6000 * preis(b).e + 850 * preis(b).a) : null
 }
 const preis = (m: Modell) => ({ e: Number(m.pricing?.prompt) || 0, a: Number(m.pricing?.completion) || 0 })
 async function netz(ziel: 'or/chat' | 'or/modelle' | 'or/key', koerper?: string): Promise<string> {
   let r
-  try { r = await G.netz({ ziel, koerper }) } catch (e) { throw new KiFehler('netz', /schl(ü|ue)ssel/i.test(String(e)) ? 'Es ist noch kein OpenRouter-Schlüssel hinterlegt.' : 'Keine Verbindung zur KI. Dein Plan läuft ohne sie weiter.') }
+  for (let i = 0; !r; i++) try { r = await G.netz({ ziel, koerper }) } catch (e) {
+    const t = String((e as Error)?.message ?? e)
+    if (/schl(ü|ue)ssel/i.test(t)) throw new KiFehler('key', 'Es ist noch kein OpenRouter-Schlüssel hinterlegt.')
+    if (/zu lange/.test(t)) throw new KiFehler('netz', 'Die KI hat zu lange gebraucht. Versuch es noch einmal.')
+    if (i) throw new KiFehler('netz', 'Keine Verbindung zur KI. Dein Plan läuft ohne sie weiter.' + (/\((.+)\)/.exec(t)?.[0] ? ' ' + /\((.+)\)/.exec(t)![0] : ''))
+    await new Promise(ok => setTimeout(ok, 600)) // Funkloch oder abgerissene Leitung: genau ein zweiter Versuch
+  }
   if (r.status === 200) return r.text
+  throw ausStatus(r.status)
+}
+function ausStatus(status: number): KiFehler {
   const t: Record<number, [string, string]> = { 401: ['key', 'OpenRouter nimmt den Schlüssel nicht an. Prüf ihn in den Einstellungen.'], 402: ['guthaben', 'Dein OpenRouter-Guthaben reicht nicht mehr.'], 403: ['key', 'OpenRouter hat die Anfrage abgelehnt.'], 404: ['modell', 'Kein passender Anbieter gefunden. Schalte „Nur Anbieter ohne Speicherung“ probeweise aus.'], 408: ['netz', 'Die KI hat zu lange gebraucht.'], 429: ['voll', 'Gerade zu viele Anfragen. Versuch es in einer Minute noch einmal.'] }
-  const [a, s] = t[r.status] ?? ['dienst', 'Die KI ist gerade gestört. Dein Plan läuft ohne sie weiter.']
-  throw new KiFehler(a, s)
+  const [a, s] = t[status] ?? ['dienst', 'Die KI ist gerade gestört. Dein Plan läuft ohne sie weiter.']
+  return new KiFehler(a, s)
 }
 export async function testeKey(): Promise<string> {
   const d = (JSON.parse(await netz('or/key')) as { data?: { limit_remaining?: number | null } }).data
@@ -56,6 +65,10 @@ export async function testeKey(): Promise<string> {
 }
 
 export interface Nachricht { role: 'system' | 'user' | 'assistant'; content: string | object[] }
+/* Alle vorgesehenen Modelle denken vor der Antwort nach, das lässt sich nicht abschalten. max_tokens gilt für beides zusammen.
+ * Ist der Platz zu knapp, kommt eine leere, aber bezahlte Antwort zurück. Darum bekommt das Nachdenken eigenen Platz. */
+const DENKEN: Record<Aufgabe, { effort: 'low' | 'medium'; platz: number }> = { plan: { effort: 'medium', platz: 8000 }, kurz: { effort: 'low', platz: 4000 }, bild: { effort: 'low', platz: 5000 } }
+const MIN_PLATZ = 1200
 export interface Anfrage { a: Aufgabe; nachrichten: Nachricht[]; schema: object; name: string; max: number }
 let schlange: Promise<unknown> = Promise.resolve()
 /** buchen schreibt die echten Kosten ins Dokument und liefert den neuen Stand. */
@@ -66,16 +79,21 @@ export function frage(q: Anfrage, daten: () => Daten, buchen: (v: Daten['verbrau
     const m = waehleModell(await modelle(), d.einst.modell, q.a, d.einst.extra)
     if (!m) throw new KiFehler('modell', 'Keins der vorgesehenen Modelle ist bei OpenRouter verfügbar.')
     const p = preis(m), zeichen = q.nachrichten.reduce((s, n) => s + (typeof n.content === 'string' ? n.content.length : JSON.stringify(n.content).replace(/data:image[^"]+/g, '').length + 4500), 0)
-    const schaetz = zeichen / 3 * p.e + q.max * p.a
-    if (schaetz > rest) throw new KiFehler('limit', 'Diese Anfrage könnte dein Monatslimit fürs Denken überschreiten. Ich antworte nach festen Regeln.')
-    const t = await netz('or/chat', JSON.stringify({ model: m.id, messages: q.nachrichten, max_tokens: q.max, usage: { include: true }, response_format: { type: 'json_schema', json_schema: { name: q.name, strict: true, schema: q.schema } }, provider: { require_parameters: true, data_collection: 'deny', ...(d.einst.kis.zdr ? { zdr: true } : {}) } }))
-    let o: { choices?: { message?: { content?: unknown } }[]; usage?: { cost?: number; prompt_tokens?: number; completion_tokens?: number }; error?: unknown }
-    try { o = JSON.parse(t) } catch { buchen(buche(daten(), 'T', schaetz)); throw new KiFehler('antwort', 'Die Antwort der KI war unlesbar.') }
-    const k = Number(o.usage?.cost)
-    buchen(buche(daten(), 'T', Number.isFinite(k) && k >= 0 ? k : (o.usage?.prompt_tokens ?? zeichen / 3) * p.e + (o.usage?.completion_tokens ?? q.max) * p.a))
-    const c = o.choices?.[0]?.message?.content
-    if (typeof c !== 'string') throw new KiFehler('antwort', 'Die KI hat nichts geantwortet.')
-    try { return JSON.parse(c.replace(/^\s*```(?:json)?|```\s*$/g, '')) } catch { throw new KiFehler('antwort', 'Die Antwort der KI war unvollständig.') }
+    const ein = zeichen / 3 * p.e, { effort, platz } = DENKEN[q.a]
+    for (let runde = 0; ; runde++) {
+      const uebrig = frei(daten(), 'T') - ein, max = Math.min(q.max + platz * (runde + 1), p.a ? Math.floor(uebrig / p.a) : Infinity)
+      if (uebrig <= 0 || max < q.max + MIN_PLATZ) throw new KiFehler('limit', 'Diese Anfrage könnte dein Monatslimit fürs Denken überschreiten. Ich antworte nach festen Regeln.')
+      const t = await netz('or/chat', JSON.stringify({ model: m.id, messages: q.nachrichten, max_tokens: max, reasoning: { effort: runde ? 'low' : effort, exclude: true }, usage: { include: true }, response_format: { type: 'json_schema', json_schema: { name: q.name, strict: true, schema: q.schema } }, provider: { require_parameters: true, data_collection: 'deny', ...(d.einst.kis.zdr ? { zdr: true } : {}) } }))
+      let o: { choices?: { finish_reason?: string; error?: { code?: unknown }; message?: { content?: unknown } }[]; usage?: { cost?: number; prompt_tokens?: number; completion_tokens?: number }; error?: { code?: unknown } }
+      try { o = JSON.parse(t) } catch { buchen(buche(daten(), 'T', ein + max * p.a)); throw new KiFehler('antwort', 'Die Antwort der KI war unlesbar.') }
+      const w = o.choices?.[0], f = o.error ?? w?.error, k = Number(o.usage?.cost ?? NaN)
+      if (!f || o.usage) buchen(buche(daten(), 'T', k >= 0 ? k : (o.usage?.prompt_tokens ?? zeichen / 3) * p.e + (o.usage?.completion_tokens ?? max) * p.a))
+      if (f) throw ausStatus(Number(f.code) || 500) // OpenRouter meldet späte Fehler mit Status 200 im Text
+      const c = w?.message?.content
+      try { if (typeof c === 'string' && c.trim()) return JSON.parse(c.replace(/^\s*```(?:json)?|```\s*$/g, '')) } catch { if (w?.finish_reason !== 'length') throw new KiFehler('antwort', 'Die Antwort der KI war unvollständig.') }
+      if (w?.finish_reason !== 'length') throw new KiFehler('antwort', 'Die KI hat nichts geantwortet.')
+      if (runde) throw new KiFehler('antwort', 'Die KI ist mit dem Nachdenken nicht fertig geworden. Stell die Frage bitte etwas kürzer.')
+    }
   }
   const p = schlange.then(lauf, lauf)
   schlange = p.catch(() => {})

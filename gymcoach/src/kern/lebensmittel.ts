@@ -24,12 +24,16 @@ function punkte(q: string, name: string): number {
   for (const x of w) { if (n.includes(' ' + x + ' ')) s += 20; else if (n.includes(' ' + x)) s += 7; else if (x.length > 3 && n.includes(x)) s += 3; else return 0 }
   return s + (name === q ? 30 : name.startsWith(q) ? 12 : 0) - name.length * .06
 }
+const LADEN = /\b(aldi|lidl|rewe|edeka|penny|netto|kaufland|norma|dm|rossmann|milsani|milbona|ja|k classic|gut und guenstig|gut guenstig|sued|nord)\b/g
+/** "Skyr Aldi" heißt auf dem Handy "Skyr": Läden und Hausmarken kennt nur die Online-Suche. */
+export const ohneLaden = (f: string): string => flach(f).replace(LADEN, ' ').replace(/ +/g, ' ').trim()
 export function suche(q: string, d: Pick<Daten, 'eigen' | 'zuletzt'>, max = 25): Lebensmittel[] {
   const f = flach(q)
   if (!f) { const o = [...d.zuletzt]; for (const x of ALLTAG) if (o.length < max && !o.some(y => y.id === x.id)) o.push(x); return o.slice(0, max) }
   const l: [number, Lebensmittel][] = [], da = new Set<string>()
   const nimm = (x: Lebensmittel, t: string, bonus: number) => { const p = punkte(f, t); if (p > 0 && !da.has(x.id + x.n)) { da.add(x.id + x.n); l.push([p + bonus, x]) } }
   d.eigen.forEach(x => nimm(x, flach(x.n), 28)); d.zuletzt.forEach(x => nimm(x, flach(x.n), 25)); ALLTAG.forEach((x, i) => { const t = WORTE.get(x.n) ?? ''; nimm(x, t, 22 - i * .01 + (t.length - x.n.length) * .06) }); BLS.forEach((x, i) => nimm(x, FLACH[i], 0))
+  if (!l.length) { const ohne = ohneLaden(f); if (ohne && ohne !== f) return suche(ohne, d, max) }
   return l.sort((a, b) => b[0] - a[0]).slice(0, max).map(x => x[1])
 }
 /** Zutat einer KI oder eines Fotos auf die Datenbank legen. sicher = false: Die App markiert sie. */
@@ -45,6 +49,12 @@ export function zuordnen(n: string, g: number, d: Pick<Daten, 'eigen' | 'zuletzt
   const nah = flach(n).split(' ').filter(q => q.length > 2 && !/^(frisch|mager|natur|trocken|ungekocht|gehackt|gewuerfelt)/.test(q)).every(q => a.some(y => wie(q, y)))
   const zustand = (ROH.test(n) && GAR.test(x.n)) || (GAR.test(n) && / roh$/i.test(x.n))
   return { n: x.n, g, ref: x.id, sicher: nah && !zustand, ...mal(x, g / 100) }
+}
+/** Vom Foto: sicherer Treffer aus der Datenbank, sonst die Schätzung der KI, wenn sie rechnerisch stimmt. Nie ohne Kalorien, wenn es welche gibt. */
+export function vomFoto(i: { n: string; g: number; sicher: boolean; per: Naehr }, d: Pick<Daten, 'eigen' | 'zuletzt'>): Zutat {
+  const z = zuordnen(i.n, i.g, d)
+  if (z.sicher) return { ...z, sicher: i.sicher }
+  return i.per.k > 0 && !plausibel(i.per) ? { n: i.n, g: i.g, sicher: false, ki: true, ...mal(i.per, i.g / 100) } : { ...z, sicher: false }
 }
 export const alsZutat = (x: Lebensmittel, g: number): Zutat => ({ n: x.n, g, ref: x.id, sicher: true, ...mal(x, g / 100) })
 

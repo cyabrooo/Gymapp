@@ -8,7 +8,7 @@ import { aktuell, tagSumme, trend, ziele } from '../kern/ernaehrung.ts'
 import { lies, uebName, type Vorschau } from '../kern/import.ts'
 import { buche, frei } from '../kern/kosten.ts'
 import { pruefeDaten } from '../kern/laden.ts'
-import { ausOff, ean, merke, zuordnen } from '../kern/lebensmittel.ts'
+import { ausOff, ean, flach, merke, ohneLaden, suche, vomFoto, zuordnen } from '../kern/lebensmittel.ts'
 import { EINHEITEN, PAUSE_S, alternative, baueplan, geeignet, heutigePlan, wdh } from '../kern/plan.ts'
 import { feld, pruefeAktion, verstoss } from '../kern/pruefer.ts'
 import { sicherheit } from '../kern/sicherheit.ts'
@@ -349,12 +349,18 @@ export class App extends Component<{ jetzt?: () => number }, U> {
     } catch { if (this.state.sheet === 'scan') this.set({ scanT: 'Keine Verbindung zu Open Food Facts. Schon einmal gescannte Produkte gehen auch offline.' }) }
   }
   scannen = async (): Promise<void> => { try { const c = await scanne(); if (c) this.code(c) } catch (e) { this.set({ scanT: fehlertext(e) }) } }
+  private offUhr = 0
+  /** Findet das Handy nichts, sucht die App nach kurzer Tipppause selbst online. */
+  sucheText = (t: string): void => {
+    const query = t.slice(0, 60); this.set({ query }); clearTimeout(this.offUhr)
+    const q = query.trim(); if (q.length > 3 && (!suche(q, this.d, 1).length || ohneLaden(q) !== flach(q))) this.offUhr = window.setTimeout(() => { if (this.state.sheet === 'search' && this.state.query.trim() === q && this.state.off.q !== q) this.offSuche() }, 1200)
+  }
   offSuche = async (): Promise<void> => {
     const q = this.state.query.trim()
     if (q.length < 3 || this.state.off.laeuft) return
     this.set({ off: { q, res: [], info: 'Ich suche …', laeuft: true } })
     let res: Lebensmittel[] = [], info = ''
-    try { const r = await G.netz({ ziel: 'off/suche', pfad: q }); if (r.status !== 200) throw Error(); const o = feld(JSON.parse(r.text)); res = (Array.isArray(o.products) ? o.products : Array.isArray(o.hits) ? o.hits : []).map(ausOff).filter(x => !!x).slice(0, 15); info = res.length ? 'Quelle: Open Food Facts. Von Freiwilligen gepflegt, bitte mit der Packung vergleichen.' : 'Nichts gefunden.' } catch { info = 'Open Food Facts antwortet gerade nicht.' }
+    try { let r = await G.netz({ ziel: 'off/suche', pfad: q }); if (r.status !== 200) { await new Promise(ok => setTimeout(ok, 2000)); r = await G.netz({ ziel: 'off/suche', pfad: q }) } if (r.status !== 200) throw Error(); const o = feld(JSON.parse(r.text)); res = (Array.isArray(o.products) ? o.products : Array.isArray(o.hits) ? o.hits : []).map(ausOff).filter(x => !!x).filter(x => ohneLaden(q).split(' ').every(w => flach(x.n).includes(w))).slice(0, 15); info = res.length ? 'Quelle: Open Food Facts. Von Freiwilligen gepflegt, bitte mit der Packung vergleichen.' : 'Nichts gefunden.' } catch { info = 'Open Food Facts antwortet gerade nicht.' }
     this.set({ off: { q, res, info, laeuft: false } })
   }
   eigenAuf = (c = '', info = ''): void => this.set({ sheet: 'eigen', eg: { n: c ? '' : this.state.query.trim(), k: '', p: '', c: '', f: '', ean: c, info, liest: false } })
@@ -375,11 +381,11 @@ export class App extends Component<{ jetzt?: () => number }, U> {
       const r = await liesFoto(this.umfeld, b)
       if (this.state.bild !== b) return
       if (r.art !== 'essen' && r.art !== 'rezept') return this.set({ fotoL: r.art === 'etikett' ? 'Das ist eine Nährwerttabelle. Leg das Produkt unter Suchen, Selbst anlegen an.' : 'Darauf erkenne ich kein Essen. Versuch es mit einem anderen Foto.' })
-      this.set({ foto: r, fotoL: '', fotoIt: r.it.map(i => { const z = zuordnen(i.n, i.g, this.d); return { ...z, sicher: z.sicher && i.sicher } }) })
+      this.set({ foto: r, fotoL: '', fotoIt: r.it.map(i => vomFoto(i, this.d)) })
     } catch (e) { this.set({ fotoL: fehlertext(e) }) }
   }
   rezeptfoto = async (): Promise<void> => {
-    try { const b = await this.foto(true); if (!b) return; this.set({ shotL: true }); const r = await liesFoto(this.umfeld, b); if (!r.it.length) throw Error('Auf dem Foto erkenne ich kein Rezept.'); this.set({ shotL: false, nr: { ...this.state.nr, n: this.state.nr.n.trim() || r.n, por: r.por, it: r.it.map(i => { const z = zuordnen(i.n, i.g, this.d); return { ...z, sicher: z.sicher && i.sicher } }), shot: true } }) } catch (e) { this.set({ shotL: false }); this.say(fehlertext(e)) }
+    try { const b = await this.foto(true); if (!b) return; this.set({ shotL: true }); const r = await liesFoto(this.umfeld, b); if (!r.it.length) throw Error('Auf dem Foto erkenne ich kein Rezept.'); this.set({ shotL: false, nr: { ...this.state.nr, n: this.state.nr.n.trim() || r.n, por: r.por, it: r.it.map(i => vomFoto(i, this.d)), shot: true } }) } catch (e) { this.set({ shotL: false }); this.say(fehlertext(e)) }
   }
   private kocht = false
   rezeptKi = async (): Promise<void> => {

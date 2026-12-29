@@ -45,6 +45,7 @@ final class Netz {
         try {
             c.setInstanceFollowRedirects(false);
             c.setUseCaches(false);
+            c.setRequestProperty("Connection", "close"); // Alte Leitungen, die der Server schon geschlossen hat, ließen die nächste Frage scheitern
             c.setConnectTimeout(15_000);
             c.setReadTimeout(z.warten);
             c.setRequestMethod(z.methode);

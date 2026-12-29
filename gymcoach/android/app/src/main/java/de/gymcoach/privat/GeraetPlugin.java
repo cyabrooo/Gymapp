@@ -106,7 +106,7 @@ public class GeraetPlugin extends Plugin {
                 if ("el/tts".equals(z) && a.status == 200) o.put("text", "").put("b64", Base64.encodeToString(a.daten, Base64.NO_WRAP));
                 else o.put("text", new String(a.daten, StandardCharsets.UTF_8));
                 c.resolve(o);
-            } catch (Exception e) { String m = String.valueOf(e.getMessage()); c.reject(m.contains("Schlüssel") ? m : "Keine Verbindung"); }
+            } catch (Exception e) { String m = String.valueOf(e.getMessage()); c.reject(m.contains("Schlüssel") ? m : e instanceof java.net.SocketTimeoutException || m.contains("Zeit über") ? "Es hat zu lange gedauert" : "Keine Verbindung (" + e.getClass().getSimpleName() + ")"); }
         });
     }
     @PluginMethod public void abbrechen(PluginCall c) { leitung.execute(netz::abbrechen); c.resolve(); }

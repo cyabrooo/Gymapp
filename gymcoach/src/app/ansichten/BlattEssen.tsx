@@ -298,6 +298,7 @@ export function ShPhoto({ v }: { v: V }) {
       <div style={{ ...S.wrap, flex: 'none' }}>
         {v.mealChips.map((q: V, i: number) => <button key={i} onClick={q.tap} aria-pressed={q.on} style={{ ...S.chip, fontSize: 15, padding: '0 11px', background: q.bg, color: q.fg }}>{q.t}</button>)}
       </div>
+      {!!v.fotoSumme && <b role="status" style={{ fontWeight: 600 }}>{v.fotoSumme}</b>}
       <button onClick={v.addPhoto} style={{ ...S.primary, background: v.acc, flex: 'none' }}>{v.photoCta}</button>
     </>}
   </>
