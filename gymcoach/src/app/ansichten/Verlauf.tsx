@@ -1,14 +1,13 @@
 import { S } from '../stil.ts'
+import { Uebersicht } from './Erfolge.tsx'
 import { Ic, Figur } from '../teile.tsx'
 import type { V } from '../ansicht.ts'
 
 export function IsStats({ v }: { v: V }) {
   return <>
-    <h1 style={{ ...S.h1 }}>Verlauf</h1>
-    <div style={{ ...S.seg }}>
-      {v.subs.map((q: V, i: number) => <button key={i} onClick={q.tap} aria-pressed={q.on} style={{ ...S.segb, background: q.bg, color: q.fg }}>{q.t}</button>)}
-    </div>
-    {!!v.vMain && <>
+    {v.vMain ? <h1 style={{ ...S.h1 }}>Erfolge</h1> : <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}><button style={{ ...S.round }} aria-label="Zurück zur Übersicht" onClick={v.zurUeb}><Ic n="back" /></button><h1 style={{ ...S.h1 }}>{v.subT}</h1></div>}
+    {!!v.vMain && !!v.erf && <Uebersicht e={v.erf} acc={v.acc} />}
+    {!!v.vErh && <>
       <div style={{ ...S.card }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
           <b style={{ fontWeight: 600 }}>{v.dayName}</b>

@@ -1,4 +1,5 @@
 import { S } from '../stil.ts'
+import { Belohnung } from './Erfolge.tsx'
 import { Ic } from '../teile.tsx'
 import type { V } from '../ansicht.ts'
 
@@ -86,6 +87,7 @@ export function IsDone({ v }: { v: V }) {
         <div><div style={{ ...S.num, fontSize: 40 }}>{v.doneSets}</div><div style={{ ...S.muted }}>Sätze</div></div>
         <div><div style={{ ...S.num, fontSize: 40 }}>{v.volume}</div><div style={{ ...S.muted }}>kg bewegt</div></div>
       </div>
+      {!!v.plus1 && <Belohnung p={v.plus1} />}
       <div style={{ ...S.card }}><b style={{ fontWeight: 600 }}>Für das nächste Mal</b><p style={{ margin: '6px 0 0' }}>{v.nextTime}</p></div>
       <div style={{ flex: 1 }} />
       <button onClick={v.closeDone} style={{ ...S.primary, background: v.acc }}>Fertig</button>

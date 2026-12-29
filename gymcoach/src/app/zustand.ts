@@ -21,7 +21,7 @@ export interface U {
   bild: string; foto: Foto | null; fotoIt: Zutat[]; fotoL: string
   ct: number; draft: string; denkt: boolean; dic: 'aus' | 'an' | 'liest'; dicF: string; later: string
   tk: 'idle' | 'listen' | 'think' | 'talk'; tq: string; ta: string; live: boolean; ls: number; sound: boolean; act: Aktion | null; actT: string; actGo: (() => void) | null
-  range: number; sub: number; day: number; lift: number; schlaf: number
+  zr: number; kz: number; woN: number; woAuf: number; range: number; sub: number; day: number; lift: number; schlaf: number
   setTab: number; prov: number; keys: { or: boolean; el: boolean }; stimmen: Stimme[]; uhr: boolean | null; waage: { t: string; kg: number | null; s: 'neu' | 'sucht' | 'frage' | 'ende' }
   gw: string; imp: number | null; vor: Vorschau | null; impF: string; bk: { neu: boolean; p: string; p2: string; f: string; roh: string; l: boolean }
   fr: { titel: string; t: string; cta: string; rot?: boolean; ja: () => void } | null; vorher: string
@@ -31,5 +31,5 @@ export const start = (heute: string): U => ({
   n: 0, bereit: false, screen: 'today', from: 'today', sheet: null, step: 0, toast: '', speicherFehler: '', ed: null, ausL: false, ausF: '', planL: false, planF: '', unit: null, kind: 0, pv: 0, mw: 0, mfig: null, msel: 0, mErr: false, sty: 0, cmin: 30, info: null, vid: true, slow: false, rir: null, rfrage: false, fertig: null,
   tag: heute, meal: 'Mittagessen', query: '', addTo: null, edit: -1, back: false, am: null, off: { q: '', res: [], info: '', laeuft: false }, ean: '', scanT: '', eg: { ...LEER, ean: '', info: '', liest: false }, rt: 0, tf: 0, wish: '', rec: null, pers: 1, ci: 0, kt: [], ki: [], kiL: false, kiF: '',
   nr: { id: 0, n: '', por: 2, it: [] }, shotL: false, pt: 0, pq: false, pr: null, pd: 4, pp: 1, own: { ...LEER }, eatId: null, bild: '', foto: null, fotoIt: [], fotoL: '', ct: 0, draft: '', denkt: false, dic: 'aus', dicF: '', later: '', tk: 'idle', tq: '', ta: '', live: false, ls: 0, sound: true, act: null, actT: '', actGo: null,
-  range: 28, sub: 0, day: 6, lift: 0, schlaf: 7.5, setTab: 0, prov: 0, keys: { or: false, el: false }, stimmen: [], uhr: null, waage: { t: '', kg: null, s: 'neu' }, gw: '', imp: null, vor: null, impF: '', bk: { neu: true, p: '', p2: '', f: '', roh: '', l: false }, fr: null, vorher: ''
+  zr: 1, kz: 0, woN: 3, woAuf: 0, range: 28, sub: 0, day: 6, lift: 0, schlaf: 7.5, setTab: 0, prov: 0, keys: { or: false, el: false }, stimmen: [], uhr: null, waage: { t: '', kg: null, s: 'neu' }, gw: '', imp: null, vor: null, impF: '', bk: { neu: true, p: '', p2: '', f: '', roh: '', l: false }, fr: null, vorher: ''
 })

@@ -48,7 +48,7 @@ export function lies(roh: string, d: Daten): Vorschau | { fehler: string } {
     }
   } catch { return { fehler: 'Die Datei ließ sich nicht lesen. An deinen Daten hat sich nichts geändert.' } }
 }
-export const uebName = (id: string, d: Pick<Daten, 'eigeneUeb'>): string => UE[id]?.n ?? d.eigeneUeb.find(x => x.id === id)?.n ?? namenDe[id] ?? EXIDX[id]?.n ?? 'Übung'
+export const uebName = (id: string, d: Pick<Daten, 'eigeneUeb'>): string => UE[id]?.n ?? d.eigeneUeb.find(x => x.id === id)?.n ?? (namenDe[id] ?? EXIDX[id]?.n ?? 'Übung').replace(/ v\. ?\d+$/, '')
 let namenDe: Record<string, string> = {}
 export const setzeNamen = (x: Record<string, string>): void => { namenDe = x }
 /** Katalogkennung, auf die ein deutscher Hevy-Name gelegt wurde. */

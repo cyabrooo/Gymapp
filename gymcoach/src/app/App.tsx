@@ -139,6 +139,7 @@ export class App extends Component<{ jetzt?: () => number }, U> {
     if (s.screen === 'talk') { this.stille(); return this.geh(s.from) }
     if (s.screen === 'check') { this.diktatAus(); return this.geh('coach', { ct: 1 }) }
     if (s.screen === 'run') return this.geh('plan', { kind: 1 })
+    if (s.screen === 'stats' && s.sub) return this.set({ sub: 0 })
     this.geh('today')
   }
   zurueckTaste = (): void => { const s = this.state; if (!s.sheet && (s.screen === 'today' || (s.screen === 'onboarding' && !s.step && !this.d.profil.fertig))) { this.sichere(); G.hinaus() } else this.zurueck() }

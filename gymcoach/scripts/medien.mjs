@@ -12,6 +12,8 @@ for (const [o, e] of [['clip', 'mp4'], ['still', 'webp']]) {
   mkdirSync(join(aus, 'medien', o), { recursive: true })
   for (const id of clips) { const q = join(kat, 'media', o, `${id}.${e}`); if (!existsSync(q)) throw Error('Medium fehlt: ' + q); cpSync(q, join(aus, 'medien', o, `${id}.${e}`)) }
 }
+// Importierte Übungen: nur das kleine Standbild
+for (const id of new Set(hevy)) { const q = join(kat, 'media/still', `${id}.webp`); if (existsSync(q)) cpSync(q, join(aus, 'medien/still', `${id}.webp`)) }
 cpSync(join(kat, 'media/NOTICE.md'), join(aus, 'medien/NOTICE.md'))
 mkdirSync(join(aus, 'daten'), { recursive: true })
 writeFileSync(join(aus, 'daten/uebungen.json'), JSON.stringify({
