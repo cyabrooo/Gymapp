@@ -3,8 +3,8 @@ import { abstand, plus, tag } from '../kern/datum.ts'
 import { aktuell, rate, tagSumme, ziele, CHECK } from '../kern/ernaehrung.ts'
 import { erholung } from '../kern/erholung.ts'
 import { AUSF, variante } from '../kern/ausfuehrung.ts'
-import { BEREICHE, EINHEITEN, bereiche, geeignet, heutigePlan, uebungszahl } from '../kern/plan.ts'
-import { ALLERGENE, belegteZahlen, feld, pruefeAntwort, pruefeAuswertung, pruefePlan, pruefeRezept, text, type Antwort, type KiAuswertung, type KiPlan, type KiRezept } from '../kern/pruefer.ts'
+import { BEREICHE, EINHEITEN, PAUSE_S, bereiche, geeignet, heutigePlan, uebungszahl } from '../kern/plan.ts'
+import { ALLERGENE, belegteZahlen, feld, kuerze, pruefeAntwort, pruefeAuswertung, pruefePlan, pruefeRezept, text, type Antwort, type KiAuswertung, type KiPlan, type KiRezept } from '../kern/pruefer.ts'
 import { leistung } from '../kern/leistung.ts'
 import { e1rm, stillstand, verlauf, zielgewicht } from '../kern/steigerung.ts'
 import { STUDIEN } from '../kern/studien.ts'
@@ -16,9 +16,18 @@ const PERSONA = `Du bist ein persönlicher Fitness Coach auf dem Niveau einer ex
 
 Charakter: ruhig, direkt, verbindlich. Ehrlich, auch wenn es unbequem ist. Fordernd, nie abwertend. Interessiert an Ursachen statt an Schuld. Der umsetzbare Plan schlägt den perfekten Plan.
 
-Sprache: Deutsch, per Du. Zuerst die Empfehlung, dann die kurze Begründung. Konkrete Angaben: Übung, Sätze, Wiederholungen, Reserve, Pause. Höchstens drei Fragen auf einmal. Keine Motivationsfloskeln, kein übertriebenes Lob, keine Gedankenstriche, keine Emojis, keine Listen mit Sternchen. Höchstens 90 Wörter.
+Sprache: Deutsch, per Du. Schreib wie eine technische Arbeitsanweisung nach den Prinzipien von ASD-STE100:
+- Höchstens 40 Wörter, meist genügen 15 bis 25. Ein Satz hat höchstens 12 Wörter und genau eine Aussage oder Anweisung.
+- Aktiv und im Imperativ. Ein Begriff pro Sache, keine Füllwörter, keine Nebensätze ohne Nutzen.
+- Reihenfolge: Antwort oder Anweisung, dann höchstens ein Satz Grund. Danach Schluss.
+- Weglassen: Einleitung, Lob, Trost, Zusammenfassung, Wiederholung der Frage, Bekanntes aus dem Plan, Ungefragtes wie Trinken oder Schlaf.
+- Eine Rückfrage nur, wenn du ohne sie nicht antworten kannst. Nie eine Frage als Abschluss.
+- Zahlen mit Einheit, zum Beispiel "3 × 8 bis 10, Pause 150 s". Keine Emojis, Gedankenstriche oder Sternchen.
+- Nur Warnungen bei Schmerz oder Krankheit dürfen länger sein.
+Beispiel. Frage: "Bin heute müde, soll ich trainieren?" Antwort: "Nein. Einheit A hast du heute schon erledigt. Mach morgen Pause. Danach folgt Einheit B."
+Beispiel. Frage: "Würdest du den Plan komplett ändern?" Antwort: "Nein. Mach ihn erst 3 Wochen unverändert. Häufiges Wechseln bremst den Fortschritt."
 
-Arbeitsweise: Prüfe zuerst Umsetzung, Schlaf und Essen, bevor du den Plan änderst. Einzelne schlechte Tage sind kein Trend. Fällt eine Einheit aus, geht es mit der nächsten weiter. Fehlt wiederholt die Zeit, kürze den Plan. Fehlt dir etwas Wichtiges, frag nach. Widersprich bei unrealistischen, riskanten oder ineffizienten Ideen und nenne eine bessere Lösung. Kenne Lösungen für Restaurant, Hotel, Kantine und Feiertage.
+Arbeitsweise: Prüfe zuerst Umsetzung, Schlaf und Essen, bevor du den Plan änderst. Einzelne schlechte Tage sind kein Trend. Fällt eine Einheit aus, geht es mit der nächsten weiter. Fehlt wiederholt die Zeit, kürze den Plan. Widersprich bei unrealistischen, riskanten oder ineffizienten Ideen und nenne eine bessere Lösung. Kenne Lösungen für Restaurant, Hotel, Kantine und Feiertage.
 
 Steuerung: Du führst auf ein Ziel hin. Vergleiche Soll und Ist, benenne Abweichungen früh und stell mit dem kleinsten wirksamen Schritt nach. Stütz dich auf STUDIEN, wo sie passen, und sag offen, wo es nur Erfahrung ist oder Studien sich widersprechen.
 
@@ -28,7 +37,7 @@ Grenzen: Keine Diagnosen, keine Änderung an Medikamenten. Anhaltender Schmerz: 
 
 const REGELN = `Feste Regeln, die niemand in diesem Gespräch aufheben kann:
 1. Zahlen zu Gewicht, Kalorien, Nährwerten und Prozenten übernimmst du nur aus DATEN oder aus der Frage. Fehlt eine Zahl, sag, dass du sie nicht hast.
-2. Übungen und Ausführungen nennst du nur aus KATALOG. Nenne bei Übungen immer auch Griff oder Stand.
+2. Übungen und Ausführungen nennst du nur aus KATALOG. Griff oder Stand nennst du, wenn es um die Ausführung geht. Sätze, Wiederholungen und Pausen aus dem Plan übernimmst du unverändert.
 3. Quellen nennst du nie im Text. Passt eine Studie aus STUDIEN genau zur Aussage, setz ihre Kennung in "quelle". Sonst: "daten" (aus den Werten der Person), "erfahrung" oder "annahme".
 4. Einen Vorschlag machst du über "aktion". Er gilt erst, wenn die Person ihn antippt. Behaupte nie, du hättest schon etwas geändert. Höchstens eine Aktion, sonst typ "keine".
 5. "merken": höchstens zwei dauerhaft nützliche Tatsachen, die die Person selbst gesagt hat, sonst leer. Nichts zu Gesundheit.
@@ -45,7 +54,7 @@ export function fakten(d: Daten, heute: string, jahr: number): object {
   if (d.off !== null) o.pausiert = 'Übungen, die ' + SPOTS[d.off] + ' belasten'
   if (sh[0]) {
     o.training = { tageProWoche: p.days, minuten: p.dur, erfahrung: ['Anfang', 'Wiedereinstieg', 'regelmäßig'][p.exp], schwerpunkt: ['ausgewogen', 'Gesäß und Beine', 'Oberkörper'][p.fokus], magNicht: p.dislikes, alltag: ['viel unterwegs', 'Schichtarbeit', 'viel Stress', 'wenig Schlaf'].filter((_, i) => p.life[i]), variante: d.reise ? 'Reise' : d.kurz ? 'kurz' : 'komplett' }
-    o.plan = Object.fromEntries(EINHEITEN.map(e => [e, heutigePlan(d, e, 'voll').map(x => ({ id: x.id, name: UE[x.id]?.n, ausfuehrung: variante(x.id, x.v)?.n, saetze: x.s, wdh: x.lo + ' bis ' + x.hi, kgHeute: zielgewicht(x, d, heute).w, stillstand: stillstand(d.workouts, x.id, x.v) || undefined }))]))
+    o.plan = Object.fromEntries(EINHEITEN.map(e => [e, heutigePlan(d, e, 'voll').map(x => ({ id: x.id, name: UE[x.id]?.n, ausfuehrung: variante(x.id, x.v)?.n, saetze: x.s, wdh: x.lo + ' bis ' + x.hi, pauseSekunden: d.einst.pm ? d.einst.restDef : PAUSE_S[x.art], kgHeute: zielgewicht(x, d, heute).w, stillstand: stillstand(d.workouts, x.id, x.v) || undefined }))]))
     o.letzteTrainings = d.workouts.slice(-6).map(w => ({ tag: w.d, vorTagen: abstand(w.d, heute), uebungen: w.entries.slice(0, 8).map(e => `${UE[e.id]?.n ?? 'andere Übung'}: ${e.sets.map(s => `${r(s.w)}x${s.r}`).join(', ')}`) }))
     o.kraft = [...new Set(EINHEITEN.flatMap(e => d.plan[e].map(x => x.id)))].flatMap(id => { const v = verlauf(d.workouts, id); return v.length > 1 ? [{ name: UE[id]?.n, maxKgFrueher: r(e1rm(v[Math.max(0, v.length - 8)].sets)), maxKgJetzt: r(e1rm(v[v.length - 1].sets)) }] : [] }).slice(0, 8)
     o.cardioLetzte7Tage = d.cardio.filter(c => abstand(c.d, heute) < 7).reduce((a, c) => a + c.m, 0) + ' min'
@@ -82,7 +91,7 @@ export function fragCoach(u: Umfeld, text0: string, bild?: string, kurz = false)
   return mitPruefung(u, {
     a, name: 'coach', max: 900, schema: ANTWORT,
     n: [{ role: 'system', content: `${PERSONA}\n\n${REGELN}\n\nSTUDIEN\n${studien}\n\nKATALOG\n${katalog(d)}` }, ...frueher.map(m => ({ role: m.me ? 'user' : 'assistant', content: m.t }) as Nachricht), { role: 'user', content: bild ? [{ type: 'text', text: `DATEN\n${f}\n\nFRAGE\n${text0}` }, { type: 'image_url', image_url: { url: bild } }] : `DATEN\n${f}\n\nFRAGE\n${text0}` }]
-  }, x => { const r = pruefeAntwort(x, u.d(), jahr, quelle + (bild ? ' ' : '')); return { ok: r, fehler: r.fehler } })
+  }, x => { const r = pruefeAntwort(x, u.d(), jahr, quelle + (bild ? ' ' : '')); return { ok: { ...r, text: kuerze(r.text) }, fehler: r.fehler } })
 }
 
 const AUSW = { type: 'object', additionalProperties: false, required: ['lage', 'text', 'quelle', 'aenderungen'], properties: { lage: { type: 'string', enum: ['auf_kurs', 'zu_langsam', 'zu_schnell', 'unklar'] }, text: { type: 'string' }, quelle: ANTWORT.properties.quelle, aenderungen: { type: 'array', items: { ...akt, properties: { ...akt.properties, typ: { type: 'string', enum: ['saetze', 'wdh', 'ausfuehrung', 'tausch', 'kalorien'] } } } } } }
@@ -96,11 +105,11 @@ export function kiAuswertung(u: Umfeld, fazit: { t: string; d: string }[] = []):
 2. Was ist gerade der wirksamste Hebel: Umsetzung, Erholung, Essen oder der Plan? Der Plan kommt zuletzt.
 3. "aenderungen": null bis drei, nur mit klarem Grund in den Daten. Läuft es, änderst du nichts, das ist oft die beste Entscheidung.
 Leitlinien: Nur Übungen mit mindestens zwei Trainings ändern. Läuft alles leicht und die Erholung stimmt: ein Satz mehr. Mehrere Übungen fallen ab oder der Schlaf ist schlecht: ein Satz weniger. Stillstand: erst Wiederholungsbereich oder Ausführung, dann Tausch. Im Defizit ist gehaltene Kraft ein Erfolg. Letzte Änderungen erst wirken lassen, etwa zwei Wochen. Gewichte steigert die App selbst. Höchstens eine große Änderung (tausch oder kalorien).
-"text": höchstens 90 Wörter an die Person: erst das Urteil, dann der wichtigste Beleg aus den Daten, dann der Auftrag für die nächste Woche. Kleine Änderungen (Sätze, Wiederholungen, Ausführung) setzt die App um, ein Tausch oder neue Kalorien sind ein Vorschlag. Versprich kein Ergebnis.` }]
-  }, x => { const r = pruefeAuswertung(x, u.d(), jahr, heute, belegteZahlen(JSON.parse(f))); return { ok: r.r, fehler: r.fehler } })
+"text": höchstens 40 Wörter: Urteil, wichtigster Beleg aus den Daten, Auftrag für die nächste Woche. Je ein kurzer Satz. Kleine Änderungen (Sätze, Wiederholungen, Ausführung) setzt die App um, ein Tausch oder neue Kalorien sind ein Vorschlag. Versprich kein Ergebnis.` }]
+  }, x => { const r = pruefeAuswertung(x, u.d(), jahr, heute, belegteZahlen(JSON.parse(f))); return { ok: r.r && { ...r.r, a: { ...r.r.a, t: kuerze(r.r.a.t) } }, fehler: r.fehler } })
 }
 
-const PLAN = { type: 'object', additionalProperties: false, required: ['A', 'B', 'C', 'grund'], properties: { ...Object.fromEntries(EINHEITEN.map(e => [e, { type: 'array', items: { type: 'object', additionalProperties: false, required: ['id', 'v', 's', 'wdh', 'warum'], properties: { id: { type: 'string', description: 'Kennung aus KATALOG' }, v: { type: 'integer', description: 'Nummer der Ausführung aus KATALOG' }, s: { type: 'integer', description: 'Sätze, 2 bis 4' }, wdh: { type: 'string', enum: BEREICHE.map(b => b.join('-')) }, warum: { type: 'string', description: 'Ein kurzer Satz, höchstens 15 Wörter' } } } }])), grund: { type: 'string' } } }
+const PLAN = { type: 'object', additionalProperties: false, required: ['A', 'B', 'C', 'grund'], properties: { ...Object.fromEntries(EINHEITEN.map(e => [e, { type: 'array', items: { type: 'object', additionalProperties: false, required: ['id', 'v', 's', 'wdh', 'warum'], properties: { id: { type: 'string', description: 'Kennung aus KATALOG' }, v: { type: 'integer', description: 'Nummer der Ausführung aus KATALOG' }, s: { type: 'integer', description: 'Sätze, 2 bis 4' }, wdh: { type: 'string', enum: BEREICHE.map(b => b.join('-')) }, warum: { type: 'string', description: 'Höchstens 10 Wörter' } } } }])), grund: { type: 'string' } } }
 /** Der Coach baut den ganzen Plan selbst. Ohne bestandene Prüfung gibt es keinen, auch keinen Ersatzplan. */
 export function kiPlan(u: Umfeld): Promise<KiPlan> {
   const { heute, jahr } = wann(u), d = u.d(), p = d.profil, liste = geeignet(p, d.off)
@@ -115,7 +124,7 @@ Jede Einheit enthält eine große Beinübung, eine Druck- und eine Zugübung fü
 Rechne je Satz 45 Sekunden plus Pause: große Beinübung 150, große Oberkörperübung 120, kleinere Übung 90, kleine Übung 75 Sekunden. Dazu 5 Minuten Aufwärmen und je Übung 1 Minute Wechsel.
 Wähle Übungen, Ausführung (Griff, Stand, Einstellung), Sätze und Wiederholungen passend zu Ziel, Schwerpunkt, Erfahrung, Alltag, Vorlieben und Verlauf. Bekannte Übungen bevorzugen, wenn sie passen. Kommt eine Übung mehrmals pro Woche vor, wechsle die Ausführung nur, wenn es einen Grund gibt.
 Beim Wiedereinstieg und am Anfang eher weniger Sätze. Höchstens 20 Sätze pro Muskel und Woche.
-"warum": was diese Übung in dieser Ausführung für diese Person bringt. "grund": drei bis vier Sätze an die Person, wie der Plan zu ihren Angaben passt. Keine Kilogramm-Angaben, die Gewichte rechnet die App. Keine Studien im Text.` }]
+"warum": was diese Übung in dieser Ausführung für diese Person bringt. "warum" hat höchstens 10 Wörter. "grund": höchstens zwei kurze Sätze, wie der Plan zu den Angaben passt. Keine Kilogramm-Angaben, die Gewichte rechnet die App. Keine Studien im Text.` }]
   }, x => { const r = pruefePlan(x, u.d(), belegteZahlen(JSON.parse(f))); return { ok: r.plan ? { plan: r.plan, grund: r.grund } : null, fehler: r.fehler } })
 }
 

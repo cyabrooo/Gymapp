@@ -117,6 +117,7 @@ export interface Daten {
   abgelehnt: string[]
   check: { wk: (number | null)[]; iv: number; note: string; offen: boolean }
   protokolle: Protokoll[]
+  stufen: Record<string, string> // Gewichtsstufen: 'hantel' fürs ganze Studio, sonst je Übung
   auswertung: Auswertung | null // letzte Leistungsauswertung des Coachs
   eigeneUeb: { id: string; n: string }[]
   einst: Einstellungen
@@ -128,7 +129,7 @@ export const leereDaten = (jahr: number): Daten => ({
   profil: { fertig: false, health: {}, cleared: false, goal: 0, sex: 0, jahr: jahr - 30, cm: 175, kg: 75, exp: 1, days: 3, dur: 60, fokus: 0, gear: { 0: true, 1: true, 2: true, 3: true, 4: true, 6: true }, dislikes: '', diet: 0, allergy: {}, wks: 8, why: '', life: {}, start: '', startKg: 0 },
   plan: { A: [], B: [], C: [] }, naechste: 'A', reise: false, kurz: false, vol: 0, kadj: 0, kadjAm: '', off: null, fest: {}, laufend: null, lauf: null, heuteModus: null, kiPlanAm: '', planVon: '', planGrund: '',
   workouts: [], cardio: [], gewicht: [], schlaf: {}, vitals: {}, essen: {}, vorrat: [], buch: [], einkauf: [], eigen: [], zuletzt: [], chat: [], akte: [], anpassungen: [], vorschlag: null, abgelehnt: [],
-  check: { wk: Array(9).fill(null), iv: 0, note: '', offen: false }, protokolle: [], auswertung: null, eigeneUeb: [],
+  check: { wk: Array(9).fill(null), iv: 0, note: '', offen: false }, protokolle: [], stufen: {}, auswertung: null, eigeneUeb: [],
   einst: { akzent: '#B6F03C', fig: 0, stimme: 0, stimmeId: {}, ton: 0, tms: { snd: true, lock: true, vib: true }, pm: 0, restDef: 120, sec: { lock: true, shot: true }, share: { 0: true, 1: true }, kis: { ask: true, zdr: true }, modell: 0, capT: '3', capV: '4', rm: { on: true, again: true }, rd: 0, rt2: 2, dev: 0, pers: 1, laut: true, extra: {}, uhr: false },
   verbrauch: { monat: '', T: 0, V: 0 }
 })

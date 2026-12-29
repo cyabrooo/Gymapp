@@ -1,3 +1,4 @@
+import type { Workout } from './typen.ts'
 /* Regeln, Antworten ohne KI, Backup und Laden. Die Hevy-Prüfung läuft nur, wenn HEVY auf die eigenen Dateien zeigt; sie gehören nicht ins Repository. */
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
@@ -11,9 +12,10 @@ import { pruefeDaten } from './laden.ts'
 import { AUSF } from './ausfuehrung.ts'
 import { baueplan } from './plan.ts'
 import { UE, UEBUNGEN } from './uebungen.ts'
-import { belegteZahlen, fremdeZahlen, pruefePlan } from './pruefer.ts'
+import { belegteZahlen, fremdeZahlen, kuerze, pruefePlan } from './pruefer.ts'
 import { leereDaten, type Daten } from './typen.ts'
 import { zielgewicht } from './steigerung.ts'
+import { erkannt, hoeher, leiter, passend, tiefer } from './stufen.ts'
 import { sicherheit } from './sicherheit.ts'
 import { auswerten, checkWoche, faellig } from './wochencheck.ts'
 const H = '2027-01-15', D = (f: (d: Daten) => void = () => {}) => { const d = leereDaten(2027); d.profil.fertig = true; d.profil.start = '2027-01-01'; f(d); d.plan = baueplan(d.profil); return d }
@@ -69,6 +71,32 @@ describe('KI-Plan', () => {
   })
 })
 
+describe('Gewichtsstufen', () => {
+  const ein = (id: string, ...ws: number[]): Workout[] => ws.map((w, i) => ({ d: '2026-12-' + String(10 + i), start: i, end: i, unit: 'A', modus: 'import', entries: [{ id, sets: [{ w, r: 10, done: true, rir: null }] }] }) as Workout)
+  const q = (o: { workouts?: Workout[]; stufen?: Record<string, string> } = {}) => ({ workouts: [], ...o })
+  it('Kurzhanteln: 30, 32, 34, nie 31', () => {
+    const l = leiter('0289', q()); expect([hoeher(30, l), hoeher(32, l), tiefer(30, l), hoeher(31, l), tiefer(31, l), passend(31, l)]).toEqual([32, 34, 28, 32, 30, 30])
+    expect([hoeher(9, l), hoeher(10, l), tiefer(12, l)]).toEqual([10, 12, 10]); expect(hoeher(30, leiter('0289', q({ stufen: { hantel: 'zweihalb' } })))).toBe(32.5)
+    for (const u of UEBUNGEN) if (u.g[0] === 2) expect(leiter(u.id, q())).not.toContain(31)
+  })
+  it('steigert auf die nächste echte Hantel, auch nach einem falschen Zwischengewicht', () => {
+    const x = { id: '0289', s: 3, lo: 8, hi: 10, art: 1 as const }, w = (kg: number, r: number) => [{ d: '2026-12-28', start: 1, end: 2, unit: 'A', modus: 'voll', entries: [{ id: '0289', sets: Array.from({ length: 3 }, () => ({ w: kg, r, done: true, rir: 2 })) }] }] as Workout[]
+    expect(zielgewicht(x, { workouts: w(30, 10), fest: {} }, '2026-12-30').w).toBe(32); expect(zielgewicht(x, { workouts: w(31, 9), fest: {} }, '2026-12-30').w).toBe(30)
+    const z = zielgewicht(x, { workouts: w(10, 10), fest: {} }, '2026-12-30'); expect([z.w, z.grund]).toEqual([10, 'gleich']); expect(zielgewicht(x, { workouts: w(10, 12), fest: {} }, '2026-12-30').w).toBe(12)
+  })
+  it('erkennt Pfund-Platten am Verlauf, Kilo bleibt Kilo', () => {
+    const p = ein('0150', 50, 54, 59, 64, 68), l = leiter('0150', q({ workouts: p })); expect(erkannt('0150', p)).toBe('lb'); expect([hoeher(54, l), tiefer(54, l), hoeher(68, l)]).toEqual([59, 50, 73])
+    expect(erkannt('0150', ein('0150', 40, 45, 50, 60))).toBe(''); expect(hoeher(50, leiter('0150', q({ workouts: ein('0150', 40, 45, 50, 60) })))).toBe(52.5)
+    expect(hoeher(50, leiter('0150', q({ stufen: { '0150': 's5' } })))).toBe(55); expect(leiter('0025', q({ workouts: p })).slice(0, 3)).toEqual([20, 22.5, 25])
+  })
+})
+describe('Kürze', () => {
+  it('endet am ganzen Satz, lässt Kurzes und Warnungen in Ruhe', () => {
+    const lang = 'Pause heute. ' + 'Mach morgen Einheit B mit 42,5 kg und z. B. 3 Sätzen am Gerät. '.repeat(8) + 'Wann peilst du das an?', k = kuerze(lang)
+    expect(k.split(/\s+/).length).toBeLessThanOrEqual(55); expect(k.startsWith('Pause heute.')).toBe(true); expect(k).toMatch(/Gerät\.$/)
+    expect(kuerze('Nein. Mach weiter?')).toBe('Nein. Mach weiter?'); expect(kuerze(lang + ' Bei Schmerz zum Arzt.')).toContain('Arzt')
+  })
+})
 describe('Backup und Laden', () => {
   it('kommt gleich zurück, falsches Passwort und kaputte Dateien nicht', async () => {
     const d = D(d => { d.profil.why = 'geheimes Warum' }), t = await verschluesseln(d, 'richtig-langes-pw')

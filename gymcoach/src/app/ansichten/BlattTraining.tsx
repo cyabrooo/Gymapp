@@ -95,6 +95,11 @@ export function ShEx({ v }: { v: V }) {
         <button onClick={v.eWeg} style={{ ...S.ghost, flex: 1, color: '#FF9B8A' }}>Entfernen</button>
       </div>
     </div>}
+    {v.stufen.length > 0 && <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+      <div>{v.stT}</div>
+      <div style={{ ...S.wrap }}>{v.stufen.map((q: V, i: number) => <button key={i} onClick={q.tap} aria-pressed={q.on} style={{ ...S.chip, fontSize: 15, padding: '0 12px', background: q.bg, color: q.fg }}>{q.t}</button>)}</div>
+      <div style={{ ...S.muted, fontSize: 14 }}>{v.stD}</div>
+    </div>}
     {!!v.canSwap && <button onClick={v.swapEx} style={{ ...S.primary, background: '#333833', color: '#F3F5F0' }}>{'Gegen '}{v.info.alt}{' tauschen'}</button>}
   </>
 }

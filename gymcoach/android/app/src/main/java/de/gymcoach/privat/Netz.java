@@ -31,7 +31,8 @@ final class Netz {
             if (zielName.equals("el/stt")) {
                 String g = "gc" + UUID.randomUUID().toString().replace("-", "");
                 ByteArrayOutputStream o = new ByteArrayOutputStream();
-                for (String[] f : new String[][] {{"model_id", "scribe_v2"}, {"language_code", "de"}, {"tag_audio_events", "false"}})
+                boolean alt = "v2".equals(pfad); // Rückfall, falls ElevenLabs das neue Modell ablehnt
+                for (String[] f : new String[][] {{"model_id", alt ? "scribe_v2" : "scribe_v3"}, {"language_code", "de"}, {"tag_audio_events", "false"}, {alt ? "no_verbatim" : "numbers_format", alt ? "false" : "digits"}})
                     o.write(("--" + g + "\r\nContent-Disposition: form-data; name=\"" + f[0] + "\"\r\n\r\n" + f[1] + "\r\n").getBytes(StandardCharsets.UTF_8));
                 o.write(("--" + g + "\r\nContent-Disposition: form-data; name=\"file\"; filename=\"a.webm\"\r\nContent-Type: audio/webm\r\n\r\n").getBytes(StandardCharsets.UTF_8));
                 o.write(Base64.decode(koerper, Base64.DEFAULT));

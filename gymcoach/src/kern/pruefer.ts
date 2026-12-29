@@ -78,6 +78,14 @@ export function belegteZahlen(x: unknown, key = ''): string {
   return ''
 }
 
+/** Zu lange Antworten enden am letzten ganzen Satz, ohne neue bezahlte Runde. Warnungen bleiben ganz. */
+export function kuerze(t: string, max = 55): string {
+  if (t.split(/\s+/).length <= max || /schmerz|arzt|ärzt|112|notruf|fieber|verletz|schwindel/i.test(t)) return t
+  const o: string[] = []; let n = 0
+  for (const s of t.split(/(?<=[.!?])(?<!\b(?:z|z\. B|ca|bzw|evtl|ggf|max|min)\.)\s+/)) { const k = s.split(/\s+/).length; if (o.length && n + k > max) break; o.push(s); n += k }
+  return o.join(' ')
+}
+
 export interface Antwort { text: string; src: string; tag: string; akt: Aktion | null; merken: string[]; fehler: string[] }
 export function pruefeAntwort(x: unknown, d: Daten, jahr: number, fakten: string): Antwort {
   const o = feld(x), t = text(o.antwort, 1500), fehler: string[] = []

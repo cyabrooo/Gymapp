@@ -1,5 +1,6 @@
 /* Steigerung ohne KI: doppelte Progression. Erst die obere Wiederholungszahl, dann mehr Gewicht. */
-import { abstand } from './datum.ts'
+import { abstand, de } from './datum.ts'
+import { hoeher, leiter, passend } from './stufen.ts'
 import type { Daten, Satz, Slot, Workout } from './typen.ts'
 import { UE } from './uebungen.ts'
 
@@ -12,17 +13,16 @@ export function verlauf(ws: Workout[], id: string, v?: number): Verlauf[] {
 }
 /** Geschätzte Maximalkraft nach Epley, wie in openGym bei 12 Wiederholungen gedeckelt. */
 export const e1rm = (sets: Satz[]): number => sets.reduce((m, s) => Math.max(m, s.w > 0 && s.r > 0 ? s.w * (s.r === 1 ? 1 : 1 + Math.min(12, s.r) / 30) : 0), 0)
-export const runde = (w: number, inc: number, min: number): number => inc > 0 ? Math.max(min, Math.round(Math.floor(w / inc + 1e-6) * inc * 100) / 100) : 0
 
 export type Grund = 'neu' | 'einstieg' | 'gleich' | 'hoch' | 'runter' | 'pause' | 'fest' | 'ohne'
 export interface Ziel { w: number; alt: number; grund: Grund; text: string }
 
 /** Fast gleiche Übung am gleichen Gerätetyp, nur anderer Griff: Ihr Verlauf taugt für den ersten Tag, mehr nicht. */
 const VERWANDT: Record<string, string[]> = { 2661: ['0180', '0218'], '0150': ['2291', '7583', '1047', '6392'], '0405': ['0287'], '0603': ['1454'], '0294': ['0402'] }
-export function zielgewicht(x: Slot, d: Pick<Daten, 'workouts' | 'fest'>, heute: string): Ziel {
+export function zielgewicht(x: Slot, d: Pick<Daten, 'workouts' | 'fest'> & { stufen?: Daten['stufen'] }, heute: string): Ziel {
   const u = UE[x.id]
   if (!u || !u.inc) return { w: 0, alt: 0, grund: 'ohne', text: 'Ohne Zusatzgewicht. Steigere die Wiederholungen.' }
-  const gesamt = verlauf(d.workouts, x.id), v = x.v === undefined ? gesamt : verlauf(d.workouts, x.id, x.v), l = v[v.length - 1], r = (w: number) => runde(w, u.inc, u.min), f = d.fest[x.id]
+  const gesamt = verlauf(d.workouts, x.id), v = x.v === undefined ? gesamt : verlauf(d.workouts, x.id, x.v), l = v[v.length - 1], st = leiter(x.id, d), r = (w: number) => passend(w, st), f = d.fest[x.id]
   if (f && f.n === gesamt.length) return { w: f.w, alt: f.w, grund: 'fest', text: 'Von dir so eingestellt.' }
   if (!l && gesamt.length) { // andere Ausführung derselben Übung: bewusst leichter anfangen
     const z = gesamt[gesamt.length - 1], w = Math.min(Math.max(...gesamt.slice(-3).map(q => e1rm(q.sets))) / (1 + (x.hi + 3) / 30) * (abstand(z.d, heute) >= 28 ? .75 : .85), Math.max(...z.sets.map(s => s.w)))
@@ -35,9 +35,9 @@ export function zielgewicht(x: Slot, d: Pick<Daten, 'workouts' | 'fest'>, heute:
       if (t) return { w: r(Math.min(w, t)), alt: 0, grund: 'neu', text: 'Aus einer sehr ähnlichen Übung in deinem Verlauf geschätzt, bewusst vorsichtig. Passt es nicht, ändere es im ersten Satz.' }
     }
   }
-  if (!l) return { w: u.min, alt: 0, grund: 'neu', text: 'Neu für dich: Taste dich im ersten Satz an ein Gewicht heran, das etwa drei Wiederholungen Reserve lässt.' }
+  if (!l) return { w: st[0], alt: 0, grund: 'neu', text: 'Neu für dich: Taste dich im ersten Satz an ein Gewicht heran, das etwa drei Wiederholungen Reserve lässt.' }
   const top = Math.max(...l.sets.map(s => s.w)), weg = abstand(l.d, heute)
-  if (!top) return { w: u.min, alt: 0, grund: 'neu', text: 'Finde im ersten Satz dein Gewicht.' }
+  if (!top) return { w: st[0], alt: 0, grund: 'neu', text: 'Finde im ersten Satz dein Gewicht.' }
   // Daten anderer Apps kennen unseren Wiederholungsbereich nicht: aus der geschätzten Maximalkraft umrechnen, drei Wiederholungen Reserve
   if (l.modus === 'import') {
     const e = Math.max(...v.slice(-3).map(q => e1rm(q.sets))), w = e / (1 + (x.hi + 3) / 30) * (weg >= 28 ? .85 : weg >= 14 ? .9 : 1)
@@ -46,8 +46,11 @@ export function zielgewicht(x: Slot, d: Pick<Daten, 'workouts' | 'fest'>, heute:
   if (weg >= 14) return { w: r(top * (weg >= 28 ? .85 : .9)), alt: top, grund: 'pause', text: `${weg} Tage Pause: Du steigst etwas leichter wieder ein.` }
   const haupt = l.sets.filter(s => s.w === top), fertig = l.sets.length >= Math.min(2, x.s)
   const leicht = l.sets.every(s => (s.rir ?? 0) >= 4 && s.r >= x.lo)
-  if (fertig && haupt.length >= Math.min(2, l.sets.length) && l.sets.every(s => s.r >= x.hi && (s.rir ?? 1) >= 1)) return { w: r(top + u.inc), alt: top, grund: 'hoch', text: 'Du hattest letztes Mal in allen Sätzen die obere Wiederholungszahl geschafft.' }
-  if (fertig && leicht) return { w: r(top + u.inc), alt: top, grund: 'hoch', text: 'Letztes Mal wären in jedem Satz noch vier oder mehr Wiederholungen gegangen.' }
+  // Großer Sprung am Gerät, etwa 10 auf 12 kg: erst zwei Wiederholungen mehr, sonst fällt der nächste Satz auseinander
+  const n = hoeher(top, st), sprung = n > top * 1.12 && top >= 5, ziel = x.hi + (sprung ? 2 : 0), oben = fertig && haupt.length >= Math.min(2, l.sets.length) && l.sets.every(s => s.r >= x.hi && (s.rir ?? 1) >= 1)
+  if (oben && !leicht && l.sets.some(s => s.r < ziel)) return { w: r(top), alt: top, grund: 'gleich', text: `Nächste Stufe: ${de(n, 2)} kg, ein großer Sprung. Schaff erst ${ziel} Wiederholungen in jedem Satz.` }
+  if (oben) return { w: n, alt: top, grund: 'hoch', text: 'Du hattest letztes Mal in allen Sätzen die obere Wiederholungszahl geschafft.' }
+  if (fertig && leicht) return { w: n, alt: top, grund: 'hoch', text: 'Letztes Mal wären in jedem Satz noch vier oder mehr Wiederholungen gegangen.' }
   const unten = (q: Verlauf | undefined) => !!q && q.modus !== 'import' && Math.max(...q.sets.map(s => s.w)) >= top && q.sets.filter(s => s.r < x.lo).length * 2 > q.sets.length
   if (unten(l) && unten(v[v.length - 2])) return { w: r(top * .92), alt: top, grund: 'runter', text: 'Zweimal in Folge unter der Zielzahl: ein kleiner Schritt zurück, dann wieder hoch.' }
   return { w: r(top), alt: top, grund: 'gleich', text: 'Gewicht bleibt, bis du die obere Wiederholungszahl schaffst.' }
@@ -60,4 +63,4 @@ export function stillstand(ws: Workout[], id: string, art?: number): boolean {
   return Math.max(...v.slice(-3)) <= Math.max(...v.slice(0, -3)) * 1.005
 }
 /** Wärmesätze: nur vor der ersten Übung mit echtem Gewicht. */
-export const aufwaermsatz = (w: number, id: string): number => { const u = UE[id]; return u && u.inc && w > u.min * 1.5 ? runde(w * .5, u.inc, u.min) : 0 }
+export const aufwaermsatz = (w: number, id: string, d: Parameters<typeof leiter>[1]): number => { const l = leiter(id, d); return l.length && w > l[0] * 1.5 ? passend(w * .5, l) : 0 }

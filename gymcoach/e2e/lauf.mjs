@@ -200,6 +200,19 @@ const F = {
     const h = await handy({ keys: ['or', 'el'], netz: { 'or/chat': () => ki(sagt('Fang mit der Beinpresse an.')), 'el/stt': () => ({ text: 'Womit fange ich an?' }), 'el/tts': () => 'AAAA', 'el/stimmen': () => ({ voices: [] }) } })
     await h.tipp('Sprechen'); await h.bild('gespraech'); await h.tipp('Gespräch starten'); await h.s.waitForFunction(() => JSON.parse(localStorage.getItem('gymcoach')).chat.length >= 2, null, { timeout: 20000 }); const d = await h.daten(); muss(d.chat[0].t === 'Womit fange ich an?' && d.chat[1].t === 'Fang mit der Beinpresse an.', 'Gespräch falsch'); muss(d.verbrauch.V > 0 && d.verbrauch.T > 0, 'Kosten nicht getrennt gebucht'); await h.tipp('Gespräch beenden'); await h.zu()
   },
+  'Kurzhanteln springen nur auf echte Gewichte': async () => {
+    const h = await handy({ aendern: d => { d.plan.A = [{ id: '0289', s: 3, lo: 8, hi: 10, art: 1, v: 0 }]; d.naechste = 'A'; d.fest = { '0289': { w: 30, n: 0 } } } }), w = async () => (await h.daten()).laufend.sets[0].map(x => x.w).join()
+    await h.tipp(/starten/i); await h.k('Satz erledigt').first().click(); await h.tipp('4+'); await h.da('Die nächsten Sätze: 32 kg'); await h.bild('hantel'); muss(await w() === '30,32,32', 'Falsche Hantel: ' + await w())
+    await h.tipp('Ausführung ansehen'); await h.da('Kurzhanteln in deinem Studio'); await h.tipp('2,5 kg'); await h.bild('stufen'); await h.s.waitForTimeout(150); muss(await w() === '30,30,30', 'Stufe zieht nicht mit: ' + await w()); muss((await h.daten()).stufen.hantel === 'zweihalb', 'Stufe nicht gespeichert'); await h.zu()
+  },
+  'Sprechen: neuestes Modell, bei Ablehnung das bewährte': async () => {
+    for (const nein of [false, true]) {
+      const h = await handy({ keys: ['or', 'el'], netz: { 'or/chat': () => ki(sagt('Nein. Mach morgen Pause.')), 'el/stt': (k, p) => nein && !p.endsWith('/v2') ? { status: 400 } : { text: 'Heute trainieren?' }, 'el/tts': k => nein && /v4_turbo/.test(k) ? { status: 400 } : 'AAAA', 'el/stimmen': () => ({ voices: [] }) } })
+      await h.tipp('Einstellungen'); await h.tipp('KI', 'Sprechen'); await h.tipp('Probehören'); await h.s.waitForTimeout(500); const k = h.rufe.filter(x => x.ziel === 'el/tts').map(x => x.k); muss(/eleven_v4_turbo/.test(k[0]) && !/speed/.test(k[0]), 'Altes Modell zuerst'); muss(k.length === (nein ? 2 : 1) && (!nein || /flash_v2_5/.test(k[1])), 'Rückfall falsch: ' + k.length)
+      await h.tipp('Schließen').catch(() => {}); await h.tab('Heute').catch(() => {}); await h.tipp('Sprechen'); await h.tipp('Gespräch starten'); await h.s.waitForFunction(() => JSON.parse(localStorage.getItem('gymcoach')).chat.length >= 2, null, { timeout: 20000 }); const hoer = h.rufe.filter(x => x.ziel === 'el/stt'); muss(hoer.length === (nein ? 2 : 1), 'Hören: ' + hoer.length); await h.tipp('Gespräch beenden'); if (!nein) { await h.zu(); continue }
+      await h.zu()
+    }
+  },
   'Wochen-Check mit Schmerz sperrt nichts Falsches': async () => {
     const h = await handy({ aendern: d => { d.profil.start = '2020-01-01' } }); await h.da('Dein Wochen-Check ist offen'); await h.tipp(/^(Interview|Check|Jetzt|Los|Start|Weiter)/)
     for (let i = 0; i < 14 && !(await h.k(/übernehmen|festlegen|So machen/i).isVisible().catch(() => false)); i++) { const w = h.s.locator('.app button').filter({ hasNotText: /Zurück|zurück|unterbrechen/ }); const n = await w.count(); let los = false; for (let j = 0; j < n; j++) { const b = w.nth(j), l = await b.getAttribute('aria-label'); if (!l) { await b.click(); los = true; break } } if (!los) break; await h.s.waitForTimeout(250) }

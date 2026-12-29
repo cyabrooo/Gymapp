@@ -10,6 +10,7 @@ import { buche, frei } from '../kern/kosten.ts'
 import { pruefeDaten } from '../kern/laden.ts'
 import { ausOff, ean, flach, merke, ohneLaden, suche, vomFoto, zuordnen } from '../kern/lebensmittel.ts'
 import { variante } from '../kern/ausfuehrung.ts'
+import { art, hoeher, leiter, passend, tiefer } from '../kern/stufen.ts'
 import { auswertungFaellig } from '../kern/leistung.ts'
 import { EINHEITEN, PAUSE_S, alternative, baueplan, geeignet, heutigePlan, neuerSlot, planLeer, wdh } from '../kern/plan.ts'
 import { feld, pruefeAktion, verstoss } from '../kern/pruefer.ts'
@@ -195,12 +196,12 @@ export class App extends Component<{ jetzt?: () => number }, U> {
   reserve = (i: number): void => {
     const j = this.state.rir, l = this.d.laufend
     if (j === null || !l) return
-    const x = l.plan[l.ex], u = UE[x.id], inc = u?.inc ?? 0, mehr = l.sets[l.ex].some((q, k) => k > j && !q.done), d = i === 3 ? inc : i === 0 ? -inc : 0, laenger = i === 0 && mehr && !this.d.einst.pm && !l.px[l.ex], kg = de(inc, 1) + ' kg'
+    const x = l.plan[l.ex], st = leiter(x.id, this.d), inc = st.length, mehr = l.sets[l.ex].some((q, k) => k > j && !q.done), neu = (w: number) => i === 3 ? hoeher(w, st) : i === 0 ? tiefer(w, st) : w, offen = l.sets[l.ex].filter((q, k) => k > j && !q.done), ab = offen.length ? neu(offen[0].w) : 0, d = inc && offen.length ? ab - offen[0].w : 0, laenger = i === 0 && mehr && !this.d.einst.pm && !l.px[l.ex], kg = de(ab, 2) + ' kg'
     this.inEinheit(o => {
       o.sets[o.ex][j].rir = [0, 2, 3, 4][i]
-      o.sets[o.ex].forEach((q, k) => { if (k > j && !q.done) q.w = Math.max(u?.min ?? 0, Math.round((q.w + d) * 100) / 100) })
+      o.sets[o.ex].forEach((q, k) => { if (k > j && !q.done) q.w = inc ? neu(q.w) : q.w })
       if (laenger) { o.px[o.ex] = 30 }
-      o.note = d && mehr ? (d > 0 ? `Das war leicht. Die nächsten Sätze haben ${kg} mehr.` : `Das war am Limit. Die nächsten Sätze haben ${kg} weniger${laenger ? ', und du bekommst 30 Sekunden mehr Pause.' : '.'}`) : !inc ? (i === 3 ? 'Das war leicht. Mach die nächsten Wiederholungen langsamer.' : 'Passt. Weiter so.') : i === 3 ? 'Das war leicht. Beim nächsten Mal wird es schwerer.' : i === 0 ? 'Das war am Limit. Gut, dass es der letzte Satz war.' : 'Passt genau. Das Gewicht bleibt.'
+      o.note = d && mehr ? (d > 0 ? `Das war leicht. Die nächsten Sätze: ${kg}.` : `Das war am Limit. Die nächsten Sätze: ${kg}${laenger ? ' und 30 Sekunden mehr Pause.' : '.'}`) : !inc ? (i === 3 ? 'Das war leicht. Mach die nächsten Wiederholungen langsamer.' : 'Passt. Weiter so.') : i === 3 ? 'Das war leicht. Beim nächsten Mal wird es schwerer.' : i === 0 ? 'Das war am Limit. Gut, dass es der letzte Satz war.' : 'Passt genau. Das Gewicht bleibt.'
     })
     if (laenger && l.restEnd) this.pauseAb((l.restEnd - this.jetzt()) / 1000 + 30)
     this.set({ rir: null })
@@ -281,6 +282,14 @@ export class App extends Component<{ jetzt?: () => number }, U> {
   uebungWeg = (e: EinheitName, id: string): void => { this.tu(d => { d.plan[e] = d.plan[e].filter(x => x.id !== id) }, true); this.set({ sheet: null }); this.say(this.name(id) + ' entfernt') }
   uebungSchieben = (e: EinheitName, id: string, um: number): void => this.tu(d => { const l = [...d.plan[e]], i = l.findIndex(x => x.id === id), z = i + um; if (i < 0 || z < 0 || z >= l.length) return; [l[i], l[z]] = [l[z], l[i]]; d.plan[e] = l }, true)
   /** Ändert die offene Übung: im Plan dauerhaft, im laufenden Training und in der Reiseversion nur dort. */
+  /** Gewichtsstufen: Kurzhanteln gelten fürs ganze Studio, alles andere nur für diese Übung. Offene Sätze ziehen mit. */
+  stufe = (id: string, s: string): void => {
+    this.tu(d => {
+      const k = art(id) === 'hantel' ? 'hantel' : id
+      if (s) d.stufen[k] = s; else delete d.stufen[k]
+      d.laufend?.plan.forEach((x, i) => { if (x.id !== id && !(k === 'hantel' && art(x.id) === 'hantel')) return; const l = leiter(x.id, d); if (l.length) d.laufend!.sets[i].forEach(q => { if (!q.done) q.w = passend(q.w, l) }) })
+    }, true)
+  }
   uebungAendern = (o: Partial<Slot>): void => {
     const i = this.state.info
     if (!i) return
