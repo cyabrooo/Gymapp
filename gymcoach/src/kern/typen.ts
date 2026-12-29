@@ -38,9 +38,9 @@ export interface Laufend { unit: EinheitName; modus: 'voll' | 'kurz' | 'reise'; 
 
 export interface Naehr { k: number; p: number; c: number; f: number }
 export interface Lebensmittel extends Naehr { n: string; id: string; q: 'BLS' | 'OFF' | 'eigen' | 'KI'; port?: [string, number][]; ean?: string }
-export interface Zutat extends Naehr { n: string; g: number; ref?: string; sicher?: boolean; ki?: boolean } // ki: Werte von der KI geschätzt. Nährwerte für g Gramm
-export interface Gegessen extends Naehr { n: string; g: number | null; prep?: number; ref?: string }
-export interface Rezept { id: number; n: string; por: number; it: Zutat[]; st?: Schritt[]; min?: number; shot?: boolean; ml?: number[]; ki?: boolean }
+export interface Zutat extends Naehr { n: string; g: number; ref?: string; sicher?: boolean; ki?: boolean; teil?: string } // teil: Soße, Gewürze. ki: Werte von der KI geschätzt. Nährwerte für g Gramm
+export interface Gegessen extends Naehr { n: string; g: number | null; prep?: number; ref?: string; po?: number; rz?: number } // po: Portionen (leer = 1), rz: Rezept dazu
+export interface Rezept { id: number; n: string; por: number; it: Zutat[]; st?: Schritt[]; min?: number; shot?: boolean; ml?: number[]; ki?: boolean; kurz?: string; kueche?: string; notiz?: string }
 export interface Schritt { t: string; min: number; tip: string }
 export interface Vorrat { id: number; n: string; per: Naehr; total: number; left: number; am: string }
 
@@ -97,6 +97,9 @@ export interface Daten {
   lauf: { dev: number; sty: number; min: number; start: number; pause: number; seit: number } | null // Cardio: pause = Summe in ms, seit = Pausenbeginn
   heuteModus: { d: string; m: 'voll' | 'kurz' | 'reise' } | null
   kiPlanAm: string
+  tauschAm: string // letzter Tausch oder Vorschlag dazu, danach vier Wochen Ruhe
+  blockAm: string // zuletzt einen neuen Block vorgeschlagen
+  bloecke: number // abgeschlossene Blöcke
   planVon: '' | 'ki' | 'hand' | 'regel' // leer: Stand vor 1.2, dann war es der Regelplan
   planGrund: string
   workouts: Workout[]
@@ -107,6 +110,7 @@ export interface Daten {
   essen: Record<string, Partial<Record<MahlzeitName, Gegessen[]>>>
   vorrat: Vorrat[]
   buch: Rezept[]
+  ideen: Rezept[] // was die KI zuletzt geschrieben hat, auch damit sie sich nicht wiederholt
   einkauf: { n: string; g: number; ok: boolean }[]
   eigen: Lebensmittel[]
   zuletzt: Lebensmittel[]
@@ -118,6 +122,7 @@ export interface Daten {
   check: { wk: (number | null)[]; iv: number; note: string; offen: boolean }
   protokolle: Protokoll[]
   stufen: Record<string, string> // Gewichtsstufen: 'hantel' fürs ganze Studio, sonst je Übung
+  ansagen: { d: string; lage: Lage; t: string }[] // die letzten Aufträge des Coachs, damit er sich nicht wiederholt
   auswertung: Auswertung | null // letzte Leistungsauswertung des Coachs
   eigeneUeb: { id: string; n: string }[]
   einst: Einstellungen
@@ -127,9 +132,9 @@ export interface Daten {
 export const leereDaten = (jahr: number): Daten => ({
   v: 1,
   profil: { fertig: false, health: {}, cleared: false, goal: 0, sex: 0, jahr: jahr - 30, cm: 175, kg: 75, exp: 1, days: 3, dur: 60, fokus: 0, gear: { 0: true, 1: true, 2: true, 3: true, 4: true, 6: true }, dislikes: '', diet: 0, allergy: {}, wks: 8, why: '', life: {}, start: '', startKg: 0 },
-  plan: { A: [], B: [], C: [] }, naechste: 'A', reise: false, kurz: false, vol: 0, kadj: 0, kadjAm: '', off: null, fest: {}, laufend: null, lauf: null, heuteModus: null, kiPlanAm: '', planVon: '', planGrund: '',
-  workouts: [], cardio: [], gewicht: [], schlaf: {}, vitals: {}, essen: {}, vorrat: [], buch: [], einkauf: [], eigen: [], zuletzt: [], chat: [], akte: [], anpassungen: [], vorschlag: null, abgelehnt: [],
-  check: { wk: Array(9).fill(null), iv: 0, note: '', offen: false }, protokolle: [], stufen: {}, auswertung: null, eigeneUeb: [],
+  plan: { A: [], B: [], C: [] }, naechste: 'A', reise: false, kurz: false, vol: 0, kadj: 0, kadjAm: '', off: null, fest: {}, laufend: null, lauf: null, heuteModus: null, kiPlanAm: '', tauschAm: '', blockAm: '', bloecke: 0, planVon: '', planGrund: '',
+  workouts: [], cardio: [], gewicht: [], schlaf: {}, vitals: {}, essen: {}, vorrat: [], buch: [], ideen: [], einkauf: [], eigen: [], zuletzt: [], chat: [], akte: [], anpassungen: [], vorschlag: null, abgelehnt: [],
+  check: { wk: Array(9).fill(null), iv: 0, note: '', offen: false }, protokolle: [], stufen: {}, ansagen: [], auswertung: null, eigeneUeb: [],
   einst: { akzent: '#B6F03C', fig: 0, stimme: 0, stimmeId: {}, ton: 0, tms: { snd: true, lock: true, vib: true }, pm: 0, restDef: 120, sec: { lock: true, shot: true }, share: { 0: true, 1: true }, kis: { ask: true, zdr: true }, modell: 0, capT: '3', capV: '4', rm: { on: true, again: true }, rd: 0, rt2: 2, dev: 0, pers: 1, laut: true, extra: {}, uhr: false },
   verbrauch: { monat: '', T: 0, V: 0 }
 })

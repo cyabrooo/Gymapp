@@ -74,7 +74,7 @@ describe('Steigerung', () => {
     expect(z()).toMatchObject({ grund: 'neu', w: 20 })
     expect(zielgewicht(x, { workouts: [W('2026-12-26', '0739', 80, [10, 10, 10])], fest: { '0739': { w: 80, n: 1 } } }, H).w).toBe(80)
   })
-  it('Stillstand', () => { const l = [80, 80, 80, 80].map((w, i) => W(plus('2026-12-01', i * 3), '0739', w, [8, 8])); expect(stillstand(l, '0739')).toBe(true); expect(stillstand([...l, W('2026-12-20', '0739', 85, [8, 8])], '0739')).toBe(false); expect(e1rm([{ w: 100, r: 1 }])).toBe(100) })
+  it('Stillstand', () => { const l = (n: number, tage: number) => Array.from({ length: n }, (_, i) => W(plus('2026-10-01', i * tage), '0739', 80, [8, 8])); expect(stillstand(l(4, 7), '0739')).toBe(false); expect(stillstand(l(6, 3), '0739')).toBe(false); expect(stillstand(l(6, 7), '0739')).toBe(true); expect(stillstand([...l(6, 7), W('2026-12-20', '0739', 85, [8, 8])], '0739')).toBe(false); expect(e1rm([{ w: 100, r: 1 }])).toBe(100) })
 })
 describe('Ernährung', () => {
   it('Defizit begrenzt und gesperrt, wo es muss', () => {
@@ -87,12 +87,13 @@ describe('Ernährung', () => {
     expect(ziele(p, 75, J, -5000).k).toBeGreaterThanOrEqual(a.bmr - 10)
   })
   it('Trend und Korrektur höchstens 150 kcal, nicht bei lückenhaftem Tagebuch', () => {
-    const d = D(x => { x.gewicht = Array.from({ length: 14 }, (_, i) => ({ d: plus(H, i - 13), w: 75 + (i % 2) * .3, at: Date.parse(plus(H, i - 13)), src: 'hand' as const })) })
-    expect(trend(d.gewicht).length).toBe(14); expect(korrektur(d, H, J)).toBeNull()
+    const reihe = (n: number, pro: number) => Array.from({ length: n }, (_, i) => ({ d: plus(H, i - n + 1), w: 75 + pro * i / 7 + (i % 2) * .3, at: Date.parse(plus(H, i - n + 1)), src: 'hand' as const })), d = D(x => { x.gewicht = reihe(35, 0) })
+    expect(trend(d.gewicht).length).toBe(35); expect(korrektur(d, H, J)).toBeNull()
     const k = ziele(d.profil, 75, J).k
-    for (let i = 1; i < 15; i++) d.essen[plus(H, -i)] = { Mittagessen: [{ n: 'x', g: 1, k, p: 1, c: 1, f: 1 }] }
+    for (let i = 1; i < 36; i++) d.essen[plus(H, -i)] = { Mittagessen: [{ n: 'x', g: 1, k, p: 1, c: 1, f: 1 }] }
     const r = korrektur(d, H, J)!; expect(r.delta).toBeLessThan(0); expect(r.delta).toBeGreaterThanOrEqual(-150)
-    expect(korrektur({ ...d, kadjAm: plus(H, -5) }, H, J)).toBeNull()
+    expect(korrektur({ ...d, kadjAm: plus(H, -5) }, H, J)).toBeNull(); expect(korrektur({ ...d, kadjAm: plus(H, -18) }, H, J)).toBeNull()
+    const gut = ziele(d.profil, 75, J); expect(korrektur({ ...d, gewicht: reihe(35, -(gut.tdee - gut.k) * 7 / 7700) }, H, J)).toBeNull()
   })
 })
 describe('Sicherheit', () => {

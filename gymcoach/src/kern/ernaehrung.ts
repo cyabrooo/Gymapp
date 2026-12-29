@@ -44,28 +44,37 @@ export function trend(g: Gewicht[]): Trend[] {
 export const aktuell = (d: Pick<Daten, 'gewicht' | 'profil'>): number => { const t = trend(d.gewicht); return t.length ? t[t.length - 1].t : d.profil.kg }
 
 /** Steigung in kg pro Woche über die Messwerte der letzten n Tage. */
-export function rate(g: Gewicht[], heute: string, tage: number): { proWoche: number; n: number; spanne: number } | null {
+export function rate(g: Gewicht[], heute: string, tage: number): { proWoche: number; n: number; spanne: number; fehler: number } | null {
   const l = trend(g).filter(x => x.d > plus(heute, -tage) && x.d <= heute)
   if (l.length < 2) return null
   const x = l.map(q => abstand(l[0].d, q.d)), mx = x.reduce((a, b) => a + b) / x.length, my = l.reduce((a, b) => a + b.w, 0) / l.length
   const nen = x.reduce((a, b) => a + (b - mx) ** 2, 0)
-  return nen ? { proWoche: x.reduce((a, b, i) => a + (b - mx) * (l[i].w - my), 0) / nen * 7, n: l.length, spanne: x[x.length - 1] } : null
+  if (!nen) return null
+  const m = x.reduce((a, b, i) => a + (b - mx) * (l[i].w - my), 0) / nen, rest = x.reduce((a, b, i) => a + (l[i].w - my - m * (b - mx)) ** 2, 0)
+  return { proWoche: m * 7, n: l.length, spanne: x[x.length - 1], fehler: l.length > 2 ? Math.sqrt(rest / (l.length - 2) / nen) * 7 : 9 }
 }
 
-/** Kalorienziel am echten Verlauf nachstellen: höchstens 150 kcal, höchstens alle zwei Wochen. */
+/** Der echte Verbrauch: gegessene Kalorien minus das, was auf der Waage gelandet ist. fehler: Unsicherheit in kcal. */
+export function verbrauch(d: Daten, heute: string, bmr: number): { kcal: number; fehler: number; proWoche: number; spanne: number } | null {
+  const r = rate(d.gewicht, heute, 42), k = Array.from({ length: Math.min(42, (r?.spanne ?? 0) + 1) }, (_, i) => tagSumme(d, plus(heute, -i)).k).filter(x => x > bmr * .5)
+  if (!r || r.n < 7 || r.spanne < 12 || k.length < r.spanne * .6) return null
+  return { kcal: k.reduce((a, b) => a + b) / k.length - r.proWoche * 1100, fehler: r.fehler * 1100, proWoche: r.proWoche, spanne: r.spanne }
+}
+/** Kalorienziel am echten Verlauf nachstellen: höchstens 150 kcal, höchstens alle drei Wochen. Nur wer zu schnell abnimmt, bekommt früher mehr.
+ *  Gerechnet wird über bis zu sechs Wochen, damit Wasser, Salz und Zyklus das Ziel nicht hin und her schieben. */
 export function korrektur(d: Daten, heute: string, jahr: number): { delta: number; text: string } | null {
-  const p = d.profil, kg = aktuell(d), z = ziele(p, kg, jahr, d.kadj), fenster = p.sex ? 28 : 14
-  if (z.lock || z.ed || z.block || p.goal === 3 || (d.kadjAm && abstand(d.kadjAm, heute) < fenster)) return null
-  const r = rate(d.gewicht, heute, fenster)
-  if (!r || r.n < fenster * .5 || r.spanne < fenster * .7) return null
-  const tage = Array.from({ length: fenster }, (_, i) => plus(heute, -i - 1)), voll = tage.map(t => tagSumme(d, t).k).filter(k => k > z.bmr * .5)
-  if (voll.length < fenster * .6) return null
-  const schnitt = voll.reduce((a, b) => a + b) / voll.length
-  if (Math.abs(schnitt - z.k) > z.k * .1) return null // Erst die Umsetzung, dann der Plan
-  const soll = (z.k - z.tdee - d.kadj) * 7 / 7700, ab = r.proWoche - soll
-  if (Math.abs(ab) < kg * .002) return null
-  let delta = Math.max(-150, Math.min(150, Math.round(-ab * 7700 / 7 / 10) * 10))
-  delta = Math.max(delta, z.bmr - z.k)
+  const p = d.profil, kg = aktuell(d), z = ziele(p, kg, jahr, d.kadj), seit = d.kadjAm ? abstand(d.kadjAm, heute) : 99
+  if (z.lock || z.ed || z.block || p.goal === 3 || seit < 14) return null
+  const v = verbrauch(d, heute, z.bmr)
+  if (!v) return null
+  const schnell = p.goal === 0 && v.proWoche < -kg * .01
+  if (!schnell && (seit < 21 || v.spanne < 18)) return null
+  const voll = Array.from({ length: 14 }, (_, i) => tagSumme(d, plus(heute, -i - 1)).k).filter(k => k > z.bmr * .5)
+  if (voll.length < 8 || Math.abs(voll.reduce((a, b) => a + b) / voll.length - z.k) > z.k * .1) return null // Erst die Umsetzung, dann der Plan
+  const plan = z.k - d.kadj - z.tdee, ab = v.kcal + plan - z.k
+  if (Math.abs(ab) < Math.max(120, v.fehler * 2)) return null
+  const grenze = schnell ? 250 : 150, delta = Math.max(Math.max(-150, Math.min(grenze, Math.round(ab * .7 / 10) * 10)), Math.ceil((z.bmr - z.k) / 10) * 10), soll = plan * 7 / 7700
   if (Math.abs(delta) < 40) return null
-  return { delta, text: `Dein Trend liegt seit ${fenster / 7} Wochen bei ${r.proWoche > 0 ? '+' : ''}${de(r.proWoche, 2)} kg pro Woche, geplant waren ${soll > 0 ? '+' : ''}${de(soll, 2)}. Das Kalorienziel ändert sich um ${delta > 0 ? '+' : ''}${delta} kcal.` }
+  const zv = (x: number) => (x > 0 ? '+' : '') + de(x, 2)
+  return { delta, text: `Dein Gewicht verändert sich um ${zv(v.proWoche)} kg pro Woche, geplant waren ${zv(soll)}. Das Kalorienziel ändert sich um ${delta > 0 ? '+' : ''}${delta} kcal.` }
 }

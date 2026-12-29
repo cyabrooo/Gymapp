@@ -50,11 +50,31 @@ export function zuordnen(n: string, g: number, d: Pick<Daten, 'eigen' | 'zuletzt
   const zustand = (ROH.test(n) && GAR.test(x.n)) || (GAR.test(n) && / roh$/i.test(x.n))
   return { n: x.n, g, ref: x.id, sicher: nah && !zustand, ...mal(x, g / 100) }
 }
+const FORM = /\b(roh|frisch|frische|frischer|trocken|getrocknet|natur|gehackt|gewuerfelt|geschaelt|gegart|gekocht|fein|grob|klein|kleine|gross|grosse|mittelgross|reif|reife|bio|ungekocht|tiefgekuehlt|tk|ungesuesst|ungesuesstes|abgetropft|dose)\b/g
+const ANDERS: [RegExp, string][] = [[/(jasmin|basmati|sushi|langkorn|rundkorn)reis/, 'reis roh'], [/huehnerbrust|haehnchenbrustfilet|haehnchenfilet/, 'haehnchenbrust roh'], [/(rinder|rind).*hack|tatar/, 'rind hackfleisch roh'], [/lauchzwiebel|fruehlingszwiebel/, 'fruehlingszwiebel'], [/speisestaerke|maisstaerke/, 'mais staerke'], [/knoblauchzehe/, 'knoblauch roh'], [/(gemuese|huehner|rinder)bruehe/, 'bouillon'], [/(cherry|cocktail|kirsch|rispen)tomate/, 'tomate'], [/ingwer/, 'ingwerwurzel roh'], [/(saure|gewuerz|salz|essig)[ -]?gurke/, 'gewuerzgurke'], [/rinderhuefte|hueftsteak/, 'rind huefte roh'], [/hackfleisch.*gemischt|gemischtes hack/, 'hackfleisch gemischt roh'], [/huehnereiweiss|eiklar/, 'eiklar'], [/mandelmilch/, 'mandeldrink'], [/ei\b|eier/, 'eier roh'], [/vollkornnudel/, 'vollkornnudeln'], [/spaghetti|penne|fusilli|rigatoni|tagliatelle|linguine/, 'nudeln roh']]
+const einzahl = (w: string) => w.length > 5 ? w.replace(/(?<=[a-z]{4})(en|n|s)$/, '') : w
+/** Zutat mit den üblichen Werten, die die KI dazu nennt. Es zählt der Treffer aus der Datenbank, dessen Nährwerte dazu passen, dann ist eine
+ *  Verwechslung (gebraten statt roh, kandierter statt frischer Ingwer) ausgeschlossen. Gibt es keinen, gilt die Schätzung. Es fällt nie etwas unter den Tisch. */
+export function mitWerten(i: { n: string; g: number; per: Naehr }, d: Pick<Daten, 'eigen' | 'zuletzt'>): Zutat {
+  if (/^(heißes |kaltes |etwas )?(mineral|leitungs|eis)?wasser\b|^(meer|jod)?salz\b/i.test(i.n)) return { n: i.n, g: i.g, k: 0, p: 0, c: 0, f: 0, sicher: true }
+  if (plausibel(i.per)) { const z = zuordnen(i.n, i.g, d); return { ...z, n: z.ref ? z.n : i.n } }
+  const f = flach(i.n.replace(/\(.*?\)/g, ' ')), kern = f.replace(FORM, ' ').replace(/\d+/g, ' ').replace(/\b(fett|prozent|i|tr|max|mind)\b/g, ' ').replace(/ +/g, ' ').trim(), stamm = kern.split(' ').map(einzahl).join(' '), da = { eigen: d.eigen, zuletzt: [] }
+  const fragen = [...new Set([f, kern, stamm, ...ANDERS.filter(([r]) => r.test(f)).map(x => x[1]), stamm.replace(/filet\b/, '') + ' roh'])].filter(Boolean), teile = stamm.split(' ').filter(w => w.length > 2), e = i.per
+  let best: Lebensmittel | null = null, wert = Infinity
+  for (const q of fragen) suche(q, da, 12).forEach((x, nr) => {
+    const dk = Math.abs(x.k - e.k), dm = Math.abs(x.p - e.p) + Math.abs(x.c - e.c) + Math.abs(x.f - e.f)
+    if (dk > Math.max(20, e.k * .22) || dm > Math.max(9, (e.p + e.c + e.f) * .35)) return
+    const t = flach(x.n) + ' ' + (WORTE.get(x.n) ?? ''), w = dk / Math.max(40, e.k) + dm / 60 + nr * .02 + teile.filter(y => !t.includes(y.slice(0, 7))).length * .1 + (GAR.test(x.n) && !GAR.test(i.n) ? .3 : 0) + (/ mit |konserve|dressing|marin|salat\b/i.test(x.n) && !/ mit |dose|konserve|marin|salat/i.test(i.n) ? .35 : 0) + (x.port ? 0 : .04) - (x.q === 'eigen' ? .3 : 0)
+    if (w < wert) { wert = w; best = x }
+  })
+  const x = best as Lebensmittel | null
+  return x ? { n: i.n, g: i.g, ref: x.id, sicher: true, ...mal(x, i.g / 100) } : { n: i.n, g: i.g, ki: true, sicher: true, ...mal(e, i.g / 100) }
+}
 /** Vom Foto: sicherer Treffer aus der Datenbank, sonst die Schätzung der KI, wenn sie rechnerisch stimmt. Nie ohne Kalorien, wenn es welche gibt. */
 export function vomFoto(i: { n: string; g: number; sicher: boolean; per: Naehr }, d: Pick<Daten, 'eigen' | 'zuletzt'>): Zutat {
   const z = zuordnen(i.n, i.g, d)
   if (z.sicher) return { ...z, sicher: i.sicher }
-  return i.per.k > 0 && !plausibel(i.per) ? { n: i.n, g: i.g, sicher: false, ki: true, ...mal(i.per, i.g / 100) } : { ...z, sicher: false }
+  return i.per.k > 0 && !plausibel(i.per) ? { ...mitWerten(i, d), sicher: false } : { ...z, sicher: false }
 }
 export const alsZutat = (x: Lebensmittel, g: number): Zutat => ({ n: x.n, g, ref: x.id, sicher: true, ...mal(x, g / 100) })
 

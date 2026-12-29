@@ -5,7 +5,7 @@ import { bereiche, dauer, geeignet, uebungszahl } from './plan.ts'
 import { abstand } from './datum.ts'
 import { verlauf } from './steigerung.ts'
 import { STUDIE } from './studien.ts'
-import type { Aktion, Auswertung, Daten, EinheitName, Lage, Schritt, Slot } from './typen.ts'
+import type { Aktion, Auswertung, Daten, EinheitName, Lage, Schritt, Slot, Naehr } from './typen.ts'
 import { UE, abgelehnt, passtGeraet, type Stelle } from './uebungen.ts'
 
 export const text = (x: unknown, max = 600): string => typeof x === 'string' ? x.replace(/[\u0000-\u0008\u000b-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]/g, '').replace(/\s*—\s*/g, ', ').trim().slice(0, max) : ''
@@ -104,7 +104,7 @@ export function pruefeAntwort(x: unknown, d: Daten, jahr: number, fakten: string
   return { text: t, src: q?.cite ?? '', tag, akt, merken, fehler }
 }
 
-export interface KiRezept { n: string; min: number; por: number; it: { n: string; g: number }[]; st: Schritt[] }
+export interface KiRezept { n: string; kurz: string; kueche: string; notiz: string; min: number; por: number; it: { n: string; g: number; teil: string; per: Naehr }[]; st: Schritt[] }
 /* Lieber einmal zu viel warnen: Fertiges und Gebackenes zählt mit, auch wenn die Zutat nicht im Namen steht. */
 const EI = '(?:^|[^a-zäöüß])ei(?![a-zäöüß])|eier|(?:rühr|spiegel|hühner|enten|puten|wachtel)ei|ei(?:gelb|klar|weiß)', GEBAECK = 'kuchen|torte|keks|plätzchen|biskuit|(?<!reis)waffel|pfannkuchen|crêpe|crepe|muffin|croissant|plunder|blätterteig'
 const ALLERG: RegExp[] = [
@@ -127,8 +127,8 @@ export function verstoss(name: string, p: Daten['profil']): string | null {
   return null
 }
 export function pruefeRezept(x: unknown, p: Daten['profil']): { r: KiRezept | null; fehler: string[] } {
-  const o = feld(x), n = text(o.name, 80), min = Math.round(Number(o.minuten)), por = Math.round(Number(o.portionen)), fehler: string[] = []
-  const it = (Array.isArray(o.zutaten) ? o.zutaten : []).map(feld).map(z => ({ n: text(z.name, 80), g: Math.round(Number(z.gramm) * 10) / 10 })).filter(z => z.n)
+  const num = (v: unknown) => Math.max(0, Number(v) || 0), o = feld(x), n = text(o.name, 80), min = Math.round(Number(o.minuten)), por = Math.round(Number(o.portionen)), fehler: string[] = []
+  const it = (Array.isArray(o.zutaten) ? o.zutaten : []).map(feld).map(z => ({ n: text(z.name, 80), g: Math.round(Number(z.gramm) * 10) / 10, teil: text(z.teil, 20), per: (q => ({ k: Math.round(num(q.kcal)), p: num(q.protein), c: num(q.kohlenhydrate), f: num(q.fett) }))(feld(z.pro100)) })).filter(z => z.n)
   const st = (Array.isArray(o.schritte) ? o.schritte : []).map(feld).map(s => ({ t: text(s.text, 500), min: Math.max(0, Math.min(240, Math.round(Number(s.minuten)) || 0)), tip: text(s.tipp, 240) })).filter(s => s.t)
   if (!n) fehler.push('Name fehlt.')
   if (!(min > 0 && min <= 300)) fehler.push('Minuten fehlen.')
@@ -137,7 +137,7 @@ export function pruefeRezept(x: unknown, p: Daten['profil']): { r: KiRezept | nu
   for (const z of it) { const v = verstoss(z.n, p); if (v) fehler.push(`${z.n} ist nicht erlaubt (${v}).`) }
   if (!st.length || st.length > 20) fehler.push('Schritte fehlen.')
   if (it.some(z => /hähnchen|huhn|pute|hack/i.test(z.n)) && !st.some(s => /70\s*°|durch(garen|gegart|braten|gebraten)|nicht(s)? mehr rosa/i.test(s.t + s.tip))) fehler.push('Bei Geflügel oder Hackfleisch muss stehen: innen mindestens 70 °C, zwei Minuten lang.')
-  return { r: fehler.length ? null : { n, min, por, it, st }, fehler }
+  return { r: fehler.length ? null : { n, kurz: text(o.beschreibung, 160), kueche: text(o.kueche, 30), notiz: text(o.varianten, 400), min, por, it, st }, fehler }
 }
 
 const BEIN = ['knie', 'huefte', 'gesaess'], DRUCK = ['druck', 'schraeg', 'ueberkopf'], ZUG = ['zugh', 'zugv']
@@ -179,11 +179,13 @@ export function pruefeAuswertung(x: unknown, d: Daten, jahr: number, heute: stri
     if (!['saetze', 'wdh', 'ausfuehrung', 'tausch', 'kalorien'].includes(String(q.typ))) { fehler.push('Unbekannte Änderung.'); continue }
     const u = pruefeAktion(q, d, jahr); if (!u.ok) { fehler.push(u.warum); continue }
     const a = u.a, grund = fremdeZahlen(a.grund, fakten).length ? '' : a.grund, b = { ...a, grund } as Aktion
-    if (b.typ === 'kalorien') { if (d.kadjAm && abstand(d.kadjAm, heute) < 14) { fehler.push('Das Kalorienziel wurde vor weniger als zwei Wochen geändert. Erst abwarten.'); continue } gross.push(b); continue }
+    if (b.typ === 'kalorien') { if (d.kadjAm && abstand(d.kadjAm, heute) < 21) { fehler.push('Das Kalorienziel wurde vor weniger als drei Wochen geändert. Erst abwarten.'); continue } gross.push(b); continue }
     const id = b.typ === 'tausch' ? b.alt : 'id' in b ? b.id : '', n = UE[id]?.n ?? id, e = 'einheit' in b ? b.einheit : 'A'
     if (da.has(id)) { fehler.push(`${n}: nur eine Änderung auf einmal.`); continue }
     da.add(id)
     if (verlauf(d.workouts, id).filter(w => w.modus !== 'import').length < 2) { fehler.push(`${n}: Es gibt noch keine zwei Trainings dazu. Nichts ändern.`); continue }
+    if (b.typ === 'tausch' && d.tauschAm && abstand(d.tauschAm, heute) < 28) { fehler.push('In den letzten vier Wochen gab es schon einen Tausch. Erst wirken lassen.'); continue }
+    if (b.typ === 'tausch' && !UE[b.neu].p.some(m => UE[b.alt].p.includes(m))) { fehler.push(`${UE[b.neu].n} trainiert andere Muskeln als ${n}.`); continue }
     if (b.typ === 'saetze' && b.s > (d.plan[e].find(y => y.id === id)?.s ?? 0)) {
       if (dauer(d.plan[e].map(y => y.id === id ? { ...y, s: b.s } : y)) > d.profil.dur + 5) { fehler.push(`Einheit ${e} würde zu lang.`); continue }
       const zuviel = UE[id].p.find(m => (Object.values(d.plan).flat().filter(y => UE[y.id]?.p.includes(m)).reduce((q2, y) => q2 + y.s, 0) + 1) * d.profil.days / 3 > 20)

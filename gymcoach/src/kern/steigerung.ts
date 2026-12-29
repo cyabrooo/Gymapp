@@ -56,11 +56,12 @@ export function zielgewicht(x: Slot, d: Pick<Daten, 'workouts' | 'fest'> & { stu
   return { w: r(top), alt: top, grund: 'gleich', text: 'Gewicht bleibt, bis du die obere Wiederholungszahl schaffst.' }
 }
 
-/** Stillstand: drei Einheiten nacheinander ohne bessere geschätzte Maximalkraft als davor. */
+/** Stillstand: Die letzten drei Trainings sind im Schnitt nicht besser als die drei davor, und kein neuer Bestwert. Einzelne schwache Tage zählen nicht. */
 export function stillstand(ws: Workout[], id: string, art?: number): boolean {
-  const v = verlauf(ws, id, art).filter(q => q.modus !== 'import').map(q => e1rm(q.sets)).filter(Boolean)
-  if (v.length < 4) return false
-  return Math.max(...v.slice(-3)) <= Math.max(...v.slice(0, -3)) * 1.005
+  const l = verlauf(ws, id, art).filter(q => q.modus !== 'import' && e1rm(q.sets)), tage = l.length < 6 ? 0 : Math.abs(abstand(l[l.length - 1].d, l[l.length - 6].d)), v = l.map(q => e1rm(q.sets))
+  if (tage < 28) return false // zweimal pro Woche trainiert sind sechs Einheiten nur drei Wochen, das ist zu früh
+  const m = (l: number[]) => l.reduce((a, b) => a + b, 0) / l.length
+  return m(v.slice(-3)) <= m(v.slice(-6, -3)) * 1.01 && Math.max(...v.slice(-3)) <= Math.max(...v.slice(0, -3)) * 1.005
 }
 /** Wärmesätze: nur vor der ersten Übung mit echtem Gewicht. */
 export const aufwaermsatz = (w: number, id: string, d: Parameters<typeof leiter>[1]): number => { const l = leiter(id, d); return l.length && w > l[0] * 1.5 ? passend(w * .5, l) : 0 }

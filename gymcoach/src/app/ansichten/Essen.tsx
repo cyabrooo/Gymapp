@@ -88,8 +88,10 @@ export function IsFood({ v }: { v: V }) {
         </button>
       </div>
       {m.items.map((f: V, i: number) => <div key={i} style={{ display: 'flex', alignItems: 'center', borderTop: '1px solid #2B302B', minHeight: 52 }}>
-        <span style={{ flex: 1 }}>{f.n}<br /><span style={{ ...S.muted, fontSize: 14 }}>{f.g}</span></span>
-        <span style={{ ...S.num, fontSize: 18 }}>{f.k}</span>
+        <button onClick={f.auf} aria-label={f.aufL} style={{ flex: 1, minWidth: 0, border: 0, background: 'transparent', color: 'inherit', font: 'inherit', textAlign: 'left', padding: '8px 0', display: 'flex', alignItems: 'center', gap: 10 }}>
+          <span style={{ flex: 1, minWidth: 0 }}>{f.n}<br /><span style={{ ...S.muted, fontSize: 14 }}>{f.g}</span><br /><span style={{ ...S.muted, fontSize: 14 }}>{f.mac}</span></span>
+          <span style={{ ...S.num, fontSize: 18 }}>{f.k}</span>
+        </button>
         <button onClick={f.del} aria-label={f.delLabel} style={{ width: 44, height: 44, border: 0, background: 'transparent', color: '#A3AA9E', display: 'grid', placeItems: 'center' }}>
           <Ic n="x" />
         </button>

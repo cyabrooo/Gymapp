@@ -18,6 +18,8 @@ export function pruefeDaten(t: string): Daten | null {
   d.cardio = zeile(d.cardio, 'd', 'm') as unknown as Daten['cardio']
   d.chat = zeile(d.chat, 't') as unknown as Daten['chat']
   d.buch = (zeile(d.buch, 'n', 'it') as unknown as Daten['buch']).filter(b => Array.isArray(b.it) && b.por > 0)
+  d.ideen = (zeile(d.ideen, 'n', 'it') as unknown as Daten['ideen']).filter(b => Array.isArray(b.it) && b.por > 0)
+  d.ansagen = zeile(d.ansagen, 'd', 't') as unknown as Daten['ansagen']
   if (!Array.isArray(d.check.wk) || d.check.wk.length !== 9) d.check.wk = Array(9).fill(null)
   for (const k of ['A', 'B', 'C'] as const) if (!Array.isArray(d.plan[k])) d.plan[k] = []
   if (d.laufend && (!Array.isArray(d.laufend.plan) || !Array.isArray(d.laufend.sets) || d.laufend.plan.length !== d.laufend.sets.length)) d.laufend = null

@@ -2,6 +2,39 @@ import { S } from '../stil.ts'
 import { Ic } from '../teile.tsx'
 import type { V } from '../ansicht.ts'
 
+/** Kalorien, Protein, Kohlenhydrate und Fett in einer Reihe. */
+export function Vier({ l }: { l: V[] }) {
+  return <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4,minmax(0,1fr))', gap: 8, flex: 'none' }}>
+    {l.map((x: V, i: number) => <div key={i} style={{ background: '#0C0E0C', borderRadius: 12, padding: '10px 4px', textAlign: 'center' }}><div style={{ ...S.num, fontSize: 22, lineHeight: 1.1 }}>{x.v}</div><div style={{ ...S.muted, fontSize: 13 }}>{x.t}</div></div>)}
+  </div>
+}
+const Chips = ({ t, l }: { t: string; l: V[] }) => <div role="group" aria-label={t}>
+  <div style={{ fontWeight: 500, marginBottom: 6 }}>{t}</div>
+  <div style={{ ...S.wrap }}>{l.map((q: V, i: number) => <button key={i} onClick={q.tap} aria-pressed={q.on} style={{ ...S.chip, fontSize: 15, padding: '0 12px', background: q.bg, color: q.fg }}>{q.t}</button>)}</div>
+</div>
+
+export function ShEintrag({ v }: { v: V }) {
+  const e = v.ein
+  return <>
+    <Vier l={e.vier} />
+    <div>
+      <label htmlFor="em" style={{ display: 'block', marginBottom: 6, fontWeight: 500 }}>{e.t}</label>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+        <button style={{ ...S.step }} aria-label="weniger" onClick={e.minus}><Ic n="minus" /></button>
+        <input id="em" inputMode="decimal" value={e.v} onChange={e.set} onFocus={v.amAlles} style={{ ...S.input, flex: 1, minWidth: 0, textAlign: 'center' }} />
+        <button style={{ ...S.step }} aria-label="mehr" onClick={e.plus}><Ic n="plus" /></button>
+      </div>
+    </div>
+    <Chips t="Mahlzeit" l={e.meals} />
+    <button onClick={e.speichern} style={{ ...S.primary, background: v.acc, flex: 'none' }}>Speichern</button>
+    {!!e.rezept && <button onClick={e.rezept} style={{ ...S.ghost, minHeight: 50, flex: 'none' }}>Rezept ansehen und Zutaten ändern</button>}
+    <div style={{ display: 'flex', gap: 10, flex: 'none' }}>
+      {!!e.anderes && <button onClick={e.anderes} style={{ ...S.ghost, flex: 1, minHeight: 50 }}>Austauschen</button>}
+      <button onClick={e.weg} style={{ ...S.ghost, flex: 1, minHeight: 50, color: '#FF9B8A' }}>Löschen</button>
+    </div>
+  </>
+}
+
 export function ShSearch({ v }: { v: V }) {
   return <>
     <input aria-label="Lebensmittel suchen" value={v.query} onChange={v.setQuery} placeholder="Lebensmittel suchen" style={{ ...S.input }} />
@@ -14,7 +47,7 @@ export function ShSearch({ v }: { v: V }) {
       {!!v.offTeil && <>
         <h3 style={{ ...S.h3, margin: '14px 0 6px' }}>Markenprodukte</h3>
         {v.offRes.map((f: V, i: number) => <button key={i} onClick={f.pick} style={{ width: '100%', border: 0, borderTop: '1px solid #2B302B', background: 'transparent', color: 'inherit', font: 'inherit', textAlign: 'left', minHeight: 56, display: 'flex', alignItems: 'center', gap: 10 }}>
-          <span style={{ flex: 1 }}>{f.n}<br /><span style={{ ...S.muted, fontSize: 14 }}>pro 100 g</span></span>
+          <span style={{ flex: 1 }}>{f.n}<br /><span style={{ ...S.muted, fontSize: 14 }}>{f.q}</span></span>
           <span style={{ ...S.num, fontSize: 18 }}>{f.k}{' kcal'}</span>
         </button>)}
         {!!v.offInfo && <p style={{ ...S.muted, margin: '6px 0' }}>{v.offInfo}</p>}
@@ -74,19 +107,23 @@ export function ShRecipes({ v }: { v: V }) {
         <label htmlFor="wi" style={{ display: 'block', marginBottom: 6, fontWeight: 500 }}>Worauf habt ihr Lust?</label>
         <input id="wi" value={v.wish} onChange={v.setWish} placeholder="z. B. Kartoffeln" style={{ ...S.input }} />
       </div>
+      <Chips t="Welche Küche?" l={v.kuechen} />
+      <Chips t="Welcher Geschmack?" l={v.aromen} />
+      <button onClick={v.kiRezept} style={{ ...S.primary, background: v.acc, flex: 'none' }}>{v.kiRezeptT}</button>
+      {!!v.kiFehler && <p role="alert" style={{ margin: 0, color: '#FFC25F' }}>{v.kiFehler}</p>}
       {v.recs.map((f: V, i: number) => <button key={i} onClick={f.open} style={{ width: '100%', border: 0, borderTop: '1px solid #333833', background: 'transparent', color: 'inherit', font: 'inherit', textAlign: 'left', minHeight: 84, padding: '10px 0', display: 'flex', alignItems: 'center', gap: 10 }}>
         <span style={{ flex: 1 }}>
           <span style={{ fontWeight: 600 }}>{f.n}</span>
           <br />
           <span style={{ ...S.muted, fontSize: 15 }}>{f.meta}</span>
           <br />
+          <span style={{ ...S.muted, fontSize: 15 }}>{f.mac}</span>
+          <br />
           <span style={{ fontSize: 14, color: v.acc }}>{f.fit}</span>
         </span>
         <span style={{ ...S.num, fontSize: 20 }}>{f.k}{' kcal'}</span>
       </button>)}
-      {!!v.noRecs && <p style={{ margin: 0 }}>Dazu habe ich kein fertiges Rezept.</p>}
-      <button onClick={v.kiRezept} style={{ ...S.primary, background: v.acc, flex: 'none' }}>{v.kiRezeptT}</button>
-      {!!v.kiFehler && <p role="alert" style={{ margin: 0, color: '#FFC25F' }}>{v.kiFehler}</p>}
+      {!!v.noRecs && <p style={{ margin: 0, ...S.muted }}>Dazu gibt es noch kein Rezept. Lass dir eins schreiben.</p>}
     </>}
   </>
 }
@@ -156,19 +193,20 @@ export function ShCook({ v }: { v: V }) {
 
 export function ShRecipe({ v }: { v: V }) {
   return <>
-    <div style={{ display: 'flex', gap: 28 }}>
-      <div style={{ ...S.num, fontSize: 32 }}>{v.rec.k}<span style={{ fontSize: 17 }}>{' kcal'}</span></div>
-      <div style={{ ...S.num, fontSize: 32 }}>{v.rec.p}<span style={{ fontSize: 17 }}>{' g Protein'}</span></div>
-    </div>
+    {!!v.rec.kurz && <p style={{ margin: 0 }}>{v.rec.kurz}</p>}
+    <Vier l={v.rec.vier} />
     <div style={{ ...S.seg, flex: 'none' }}>
       {v.persons.map((q: V, i: number) => <button key={i} onClick={q.tap} aria-pressed={q.on} style={{ ...S.segb, background: q.bg, color: q.fg }}>{q.t}</button>)}
     </div>
-    <div>
-      {v.rec.it.map((i: V, nr: number) => <div key={nr} style={{ display: 'flex', justifyContent: 'space-between', borderTop: '1px solid #333833', padding: '10px 0' }}>
-        <span>{i.n}{!!i.warn && <><br /><span style={{ fontSize: 14, color: '#FFC25F' }}>{i.warn}</span></>}</span>
-        <span style={{ ...S.num, fontSize: 18, whiteSpace: 'nowrap' }}>{i.g}{' g'}</span>
-      </div>)}
-    </div>
+    {v.rec.teile.map((t: V, k: number) => <div key={k}>
+      <h3 style={{ ...S.h3, margin: '0 0 4px' }}>{t.t}</h3>
+      {t.it.map((i: V, nr: number) => <button key={nr} onClick={i.tap} aria-label={i.tapL} style={{ width: '100%', border: 0, borderTop: '1px solid #333833', background: 'transparent', color: 'inherit', font: 'inherit', textAlign: 'left', minHeight: 52, padding: '6px 0', display: 'flex', alignItems: 'center', gap: 10 }}>
+        <span style={{ flex: 1, minWidth: 0 }}>{i.n}<br /><span style={{ fontSize: 14, color: i.c }}>{i.k}</span></span>
+        <span style={{ ...S.num, fontSize: 18, whiteSpace: 'nowrap', color: v.acc }}>{i.g}{' g'}</span>
+      </button>)}
+    </div>)}
+    <button onClick={v.rec.neu} style={{ ...S.ghost, flex: 'none' }}>Zutat ergänzen</button>
+    {!!v.rec.notiz && <div style={{ background: '#232723', borderRadius: 14, padding: '12px 16px', flex: 'none', fontSize: 15 }}><b style={{ fontWeight: 600 }}>So geht es auch</b><br />{v.rec.notiz}</div>}
     {!!v.canCook && <button onClick={v.cookStart} style={{ ...S.primary, background: v.acc, flex: 'none' }}>Schritt für Schritt kochen</button>}
     <p style={{ ...S.muted, fontSize: 14, margin: 0 }}>{v.rec.note}</p>
     <div style={{ ...S.wrap }}>
@@ -263,7 +301,8 @@ export function ShAmount({ v }: { v: V }) {
     {!!v.hatPort && <div style={{ ...S.wrap, justifyContent: 'center' }}>
         {v.ports.map((q: V, i: number) => <button key={i} onClick={q.tap} aria-pressed={q.on} style={{ ...S.chip, fontSize: 15, padding: '0 12px', background: q.bg, color: q.fg }}>{q.t}</button>)}
       </div>}
-    <div style={{ textAlign: 'center' }}>{v.amInfo}{!!v.amQ && <><br /><span style={{ ...S.muted, fontSize: 14 }}>{v.amQ}</span></>}</div>
+    <Vier l={v.amVier} />
+    {!!v.amQ && <div style={{ ...S.muted, fontSize: 14, textAlign: 'center' }}>{v.amQ}</div>}
     {!!v.amMeal && <>
       <h3 style={{ ...S.h3, marginBottom: 10 }}>Mahlzeit</h3>
       <div style={{ ...S.wrap }}>
@@ -271,6 +310,10 @@ export function ShAmount({ v }: { v: V }) {
       </div>
     </>}
     <button onClick={v.addFood} style={{ ...S.primary, background: v.acc }}>{v.amCta}</button>
+    {!!v.amWechsel && <div style={{ display: 'flex', gap: 10, flex: 'none' }}>
+      <button onClick={v.amWechsel} style={{ ...S.ghost, flex: 1, minHeight: 50 }}>Austauschen</button>
+      {!!v.amWeg && <button onClick={v.amWeg} style={{ ...S.ghost, flex: 1, minHeight: 50, color: '#FF9B8A' }}>Entfernen</button>}
+    </div>}
   </>
 }
 

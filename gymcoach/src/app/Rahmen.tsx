@@ -14,7 +14,7 @@ import { IsRun } from './ansichten/Cardio.tsx'
 import { IsCheck } from './ansichten/Check.tsx'
 import { IsTalk } from './ansichten/Gespraech.tsx'
 import { ShSources, ShImport, ShFigs, ShEx, ShWahl } from './ansichten/BlattTraining.tsx'
-import { ShSearch, ShEigen, ShRecipes, ShNewRec, ShCook, ShRecipe, ShPrep, ShScan, ShAmount, ShPhoto, ShEinkauf } from './ansichten/BlattEssen.tsx'
+import { ShEintrag, ShSearch, ShEigen, ShRecipes, ShNewRec, ShCook, ShRecipe, ShPrep, ShScan, ShAmount, ShPhoto, ShEinkauf } from './ansichten/BlattEssen.tsx'
 import { ShGewicht, ShWaage, ShAkte, ShBackup, ShFrage, ShLizenz } from './ansichten/BlattSonst.tsx'
 
 export function Rahmen({ v }: { v: V }) {
@@ -61,6 +61,7 @@ export function Rahmen({ v }: { v: V }) {
             {!!v.shRecipe && <ShRecipe v={v} />}
             {!!v.shPrep && <ShPrep v={v} />}
             {!!v.shScan && <ShScan v={v} />}
+            {!!v.shEintrag && <ShEintrag v={v} />}
             {!!v.shAmount && <ShAmount v={v} />}
             {!!v.shPhoto && <ShPhoto v={v} />}
             {!!v.shGewicht && <ShGewicht v={v} />}

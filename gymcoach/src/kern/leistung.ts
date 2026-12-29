@@ -1,6 +1,7 @@
 /* Leistungsdaten für die Auswertung durch den Coach. Alles ist gerechnet, die KI rechnet nichts selbst. */
 import { variante } from './ausfuehrung.ts'
 import { abstand, plus } from './datum.ts'
+import { langzeit, schlafSchnitt } from './langfrist.ts'
 import { EINHEITEN, planLeer } from './plan.ts'
 import { e1rm, stillstand, verlauf, zielgewicht } from './steigerung.ts'
 import type { Daten } from './typen.ts'
@@ -26,7 +27,9 @@ export function leistung(d: Daten, heute: string): object {
       return { einheit: e, id: x.id, name: UE[x.id]?.n, v: x.v ?? 0, ausfuehrung: variante(x.id, x.v)?.n, saetze: x.s, wdh: `${x.lo}-${x.hi}`, naechstesGewicht: zielgewicht(x, d, heute).w, trainings: v.length, kraftVeraenderungProzent: l.length > 1 && a ? r((b / a - 1) * 100) : 'zu wenig Daten', stillstand: stillstand(d.workouts, x.id, x.v),
         verlauf: l.map(q => ({ vorTagen: abstand(q.d, heute), saetze: q.sets.map(s => `${r(s.w, 2)} kg x ${s.r}${s.rir === null || s.rir === undefined ? '' : `, Reserve ${s.rir}`}`) })) }
     })),
-    schlafSchnitt14Tage: (l => l.length > 3 ? r(l.reduce((q, y) => q + y, 0) / l.length) : 'zu wenig Daten')(Array.from({ length: 14 }, (_, i) => d.schlaf[plus(heute, -i)]).filter((y): y is number => y !== undefined)),
-    letzteAenderungen: d.anpassungen.slice(0, 8).map(a => ({ vorTagen: abstand(tag(a.at), heute), was: a.t }))
+    schlafSchnitt14Tage: (l => l === null ? 'zu wenig Daten' : r(l))(schlafSchnitt(d, heute)),
+    letzteAenderungen: d.anpassungen.slice(0, 8).map(a => ({ vorTagen: abstand(tag(a.at), heute), was: a.t })),
+    seitAnfang: langzeit(d, heute, d.einst.share[3] && !p.health[5]),
+    letzteAuftraege: d.ansagen.slice(-4).map(a => ({ vorTagen: abstand(a.d, heute), lage: a.lage, text: a.t }))
   }
 }

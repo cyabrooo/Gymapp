@@ -8,20 +8,22 @@ import { aktuell, tagSumme, trend, ziele } from '../kern/ernaehrung.ts'
 import { lies, uebName, type Vorschau } from '../kern/import.ts'
 import { buche, frei } from '../kern/kosten.ts'
 import { pruefeDaten } from '../kern/laden.ts'
-import { ausOff, ean, flach, merke, ohneLaden, suche, vomFoto, zuordnen } from '../kern/lebensmittel.ts'
+import { ausOff, ean, flach, merke, mitWerten, ohneLaden, suche, vomFoto } from '../kern/lebensmittel.ts'
 import { variante } from '../kern/ausfuehrung.ts'
 import { art, hoeher, leiter, passend, tiefer } from '../kern/stufen.ts'
 import { auswertungFaellig } from '../kern/leistung.ts'
 import { EINHEITEN, PAUSE_S, alternative, baueplan, geeignet, heutigePlan, neuerSlot, planLeer, wdh } from '../kern/plan.ts'
 import { feld, pruefeAktion, verstoss } from '../kern/pruefer.ts'
 import { sicherheit } from '../kern/sicherheit.ts'
-import { stillstand, verlauf, zielgewicht } from '../kern/steigerung.ts'
-import { leereDaten, type Aktion, type Daten, type EinheitName, type Gegessen, type Laufend, type Lebensmittel, type Nachricht, type Rezept, type Slot } from '../kern/typen.ts'
+import { blockFaellig, tauschVorschlag } from '../kern/langfrist.ts'
+import { verlauf, zielgewicht } from '../kern/steigerung.ts'
+import { leereDaten, type Aktion, type Daten, type EinheitName, type Gegessen, type MahlzeitName, MAHLZEITEN, type Laufend, type Lebensmittel, type Nachricht, type Rezept, type Slot } from '../kern/typen.ts'
 import { UE, type Uebung } from '../kern/uebungen.ts'
 import { Leser, NAMEN, meins, start as waageBefehle } from '../kern/waage.ts'
 import { auswerten, checkWoche, faellig } from '../kern/wochencheck.ts'
 import { DEV } from '../kern/cardio.ts'
 import { rezepte } from '../kern/rezepte.ts'
+import { ueberrasche } from '../kern/kuechen.ts'
 import { fragCoach, kiAuswertung, kiPlan, kiRezept, liesFoto } from '../ki/coach.ts'
 import { hoer, sprich, stimmen } from '../ki/eleven.ts'
 import { hoere, type Hoerer } from '../ki/mikrofon.ts'
@@ -133,7 +135,7 @@ export class App extends Component<{ jetzt?: () => number }, U> {
     if (s.sheet === 'newrec' && s.back) return this.set({ sheet: 'prep', back: false, addTo: null })
     if (s.sheet === 'newrec') return this.set({ sheet: 'recipes', rec: null, addTo: null })
     if (s.sheet === 'cook') return this.set({ sheet: 'recipes' })
-    if (s.addTo && s.sheet) return this.set({ sheet: 'newrec', addTo: null })
+    if (s.addTo && s.sheet) return this.set({ sheet: s.addTo === 'zut' ? 'recipes' : s.addTo === 'tag' ? 'eintrag' : 'newrec', addTo: null, edit: -1 })
     if (s.sheet) return this.set({ sheet: null, addTo: null, bk: { ...s.bk, p: '', p2: '', roh: '', f: '' } })
     if (s.screen === 'onboarding') return s.step ? this.set({ step: s.step - 1 }) : this.d.profil.fertig ? this.geh('settings') : undefined
     if (s.screen === 'talk') { this.stille(); return this.geh(s.from) }
@@ -234,10 +236,8 @@ export class App extends Component<{ jetzt?: () => number }, U> {
         }
         d.anpassungen = d.anpassungen.slice(0, 60)
         // Großes nur als Vorschlag
-        if (!d.vorschlag) for (const e of EINHEITEN) for (const x of d.plan[e]) {
-          const u: Uebung | null = !d.vorschlag && stillstand(d.workouts, x.id, x.v) && !d.abgelehnt.includes(x.id) ? alternative(x.id, d.profil, d.plan[e].map(q => q.id), d.off) : null
-          if (u) d.vorschlag = { typ: 'tausch', einheit: e, alt: x.id, neu: u.id, grund: `${this.name(x.id)} steht seit drei Einheiten auf der Stelle. Eine ähnliche Übung setzt einen neuen Reiz.` }
-        }
+        const neuer = tauschVorschlag(d, this.heute())
+        if (neuer) { d.vorschlag = neuer; d.tauschAm = this.heute() }
         d.heuteModus = null
       }
       d.laufend = null
@@ -255,17 +255,26 @@ export class App extends Component<{ jetzt?: () => number }, U> {
   /** Noch kein Plan, aber ein Schlüssel: Der Coach legt von selbst los. */
   planFehlt = (): void => { if (this.d.profil.fertig && planLeer(this.d) && !this.ziele().lock && this.kiDa()) this.planBauen(false) }
   /** Der Coach baut den Plan. Klappt es nicht, bleibt alles, wie es ist, und die Person entscheidet. */
-  planBauen = async (vorschlag: boolean): Promise<void> => {
+  planBauen = async (vorschlag: boolean, block = false): Promise<void> => {
     if (this.state.planL) return
     if (this.ziele().lock) return this.say('Erst die ärztliche Freigabe bestätigen')
     if (!this.state.keys.or) return this.keyAuf()
     this.set({ planL: true, planF: '' })
     try {
-      const r = await kiPlan(this.umfeld), h = this.heute(), grund = r.grund || 'Aus deinen Angaben und deinem Verlauf gebaut.'
+      const r = await kiPlan(this.umfeld, block), h = this.heute(), grund = r.grund || 'Aus deinen Angaben und deinem Verlauf gebaut.'
       this.tu(d => { if (vorschlag) d.vorschlag = { typ: 'plan', plan: r.plan, grund }; else { d.plan = r.plan; d.planVon = 'ki'; d.planGrund = grund; d.kiPlanAm = h; d.vorschlag = null } }, true)
       this.say(vorschlag ? 'Der Vorschlag liegt beim Coach' : 'Dein Coach hat deinen Plan erstellt')
     } catch (e) { this.set({ planF: fehlertext(e) }) }
     this.set({ planL: false })
+  }
+  /** Etappe geschafft: Der Coach schlägt den nächsten Block vor. Er gilt erst nach dem OK. */
+  blockWeiter = async (): Promise<void> => {
+    const h = this.heute()
+    if (this.state.planL || !this.kiDa() || this.ziele().lock || !blockFaellig(this.d, h)) return
+    await this.planBauen(true, true)
+    if (this.d.vorschlag?.typ !== 'plan') return
+    this.tu(d => { d.blockAm = h }, true)
+    this.schreib({ me: false, t: 'Deine Etappe ist geschafft. Ich habe dir den nächsten Block gebaut. Schau ihn dir im Coach-Bereich an und nimm ihn an, wenn er passt. Willst du ein anderes Ziel, ändere es vorher unter Profil.', tag: 'Aus deinen Daten' })
   }
   keyAuf = (): Promise<void> => this.schluessel('or')
   planNeu = (): void => {
@@ -329,7 +338,8 @@ export class App extends Component<{ jetzt?: () => number }, U> {
       if (a.typ === 'ausfuehrung') d.plan[a.einheit] = d.plan[a.einheit].map(x => x.id === a.id ? { ...x, v: a.v, g: a.grund || undefined } : x)
       if (a.typ === 'kurz' || a.typ === 'reise') d.heuteModus = { d: h, m: a.typ }
       if (a.typ === 'kalorien') { d.kadj += a.delta; d.kadjAm = h }
-      if (a.typ === 'plan') { d.plan = a.plan; d.kiPlanAm = h; d.planVon = 'ki'; d.planGrund = a.grund }
+      if (a.typ === 'tausch') d.tauschAm = h
+      if (a.typ === 'plan') { if (d.profil.start && abstand(d.profil.start, h) >= d.profil.wks * 7) { d.bloecke++; d.profil.start = h; d.profil.startKg = aktuell(d) } d.plan = a.plan; d.kiPlanAm = h; d.planVon = 'ki'; d.planGrund = a.grund }
     }, true)
     this.say(a.typ === 'plan' ? 'Dein neuer Plan steht' : a.typ === 'kurz' || a.typ === 'reise' ? 'Für heute eingestellt' : 'Übernommen'); return true
   }
@@ -390,7 +400,21 @@ export class App extends Component<{ jetzt?: () => number }, U> {
     this.tu(d => { const t = d.essen[s.tag] ??= {}; (t[s.meal] ??= []).push(...l); if (quelle) d.zuletzt = merke(d.zuletzt, quelle) }, true)
     this.geh('food', { tag: s.tag }); this.say('In ' + s.meal + ' eingetragen')
   }
-  menge = (x: Lebensmittel, g?: number): void => this.set({ sheet: 'amount', am: { x, g: de(g ?? x.port?.[0]?.[1] ?? 100, 1) } })
+  // Beim Austauschen bleibt die Menge, sonst gilt die übliche Portion
+  menge = (x: Lebensmittel, g?: number): void => { const s = this.state, alt = s.addTo === 'zut' || s.addTo === 'tag' ? s.am?.g : undefined; this.set({ sheet: 'amount', am: { x, g: alt ?? de(g ?? x.port?.[0]?.[1] ?? 100, 1) } }) }
+  /** Offenes Rezept ändern, auch dort, wo es gespeichert ist. */
+  rezeptAendern = (r: Rezept): void => { this.set({ rec: r }); const neu = (l: Rezept[]) => l.map(x => x.id === r.id ? r : x); this.tu(d => { d.buch = neu(d.buch); d.ideen = neu(d.ideen) }, true) }
+  /** Eintrag im Tagebuch ersetzen, verschieben oder löschen (neu = null). Vorgekochtes geht beim Löschen zurück in den Vorrat. */
+  eintrag = (neu: Gegessen | null, meal: MahlzeitName): void => {
+    const e = this.state.ein, t = this.state.tag
+    if (!e) return
+    this.tu(d => {
+      const l = d.essen[t]?.[e.m], x = l?.[e.i]; if (!l || !x) return
+      if (!neu) { l.splice(e.i, 1); const v = d.vorrat.find(w => w.id === x.prep); if (v) v.left = Math.min(v.total, v.left + 1); return }
+      if (meal === e.m) l[e.i] = neu; else { l.splice(e.i, 1); (d.essen[t]![meal] ??= []).push(neu) }
+    }, true)
+    this.set({ sheet: null, ein: null, addTo: null, edit: -1 }); this.say(neu ? 'Eintrag geändert' : 'Eintrag gelöscht')
+  }
   code = async (roh: string): Promise<void> => {
     const c = ean(roh)
     if (!c) return this.set({ scanT: 'Das ist kein gültiger Strichcode. Er hat 8, 12 oder 13 Ziffern, prüf bitte die Zahlen.' })
@@ -452,9 +476,12 @@ export class App extends Component<{ jetzt?: () => number }, U> {
     this.kocht = true; this.set({ kiL: true, kiF: '' })
     try {
       const anteil = { 'Frühstück': .25, Mittagessen: .35, Abendessen: .35, Snacks: .12 }[s.meal], rest = Math.max(0, g.k - tagSumme(this.d, s.tag).k), k = Math.round(Math.min(Math.max(rest, g.k * .12), g.k * anteil) / 10) * 10
-      const r = await kiRezept(this.umfeld, { mahlzeit: s.meal, zeit: ['egal', 'höchstens 20 Minuten', '21 bis 40 Minuten', 'über 40 Minuten'][s.tf], wunsch: s.wish, kcal: k, protein: Math.round(g.p * anteil), nicht: [...s.ki.map(x => x.n), ...rezepte(this.d.profil).map(x => x.n)] })
-      const it = r.it.map(i => zuordnen(i.n, i.g, this.d)).map(z => verstoss(z.n, this.d.profil) ? { ...z, sicher: false } : z), x: Rezept = { id: -this.jetzt(), n: r.n, por: r.por, it, st: r.st, min: r.min, ki: true }
-      this.setState(q => ({ kiL: false, ki: [x, ...q.ki].slice(0, 12), ...(q.sheet === 'recipes' && !q.rec ? { rec: x, pers: 1 } : {}) }) as U)
+      // Was die Person kennt: eigene Rezepte, frühere Ideen und die festen Vorschläge. Das Neueste zuerst.
+      const d = this.d, kennt = [...new Map([...d.ideen, ...d.buch, ...rezepte(d.profil)].reverse().map(x => [x.n, x])).values()].reverse(), kueche = s.ku || ueberrasche([...d.ideen, ...d.buch].map(x => x.kueche), d.ideen.length ? d.ideen.length : this.jetzt() / 864e5)
+      const r = await kiRezept(this.umfeld, { mahlzeit: s.meal, zeit: ['egal', 'höchstens 20 Minuten', '21 bis 40 Minuten', 'über 40 Minuten'][s.tf], wunsch: s.wish, kueche, aroma: s.ar, kcal: k, protein: Math.round(g.p * anteil), kennt })
+      const it = r.it.map(i => ({ ...mitWerten(i, this.d), teil: i.teil })), x: Rezept = { id: -this.jetzt(), n: r.n, por: r.por, it, st: r.st, min: r.min, ki: true, ml: [Math.max(0, MAHLZEITEN.indexOf(s.meal))], kurz: r.kurz, kueche, notiz: r.notiz }
+      this.tu(y => { y.ideen = [x, ...y.ideen].slice(0, 40) }, true)
+      this.setState(q => ({ kiL: false, ...(q.sheet === 'recipes' && !q.rec ? { rec: x, pers: 1 } : {}) }) as U)
     } catch (e) { this.set({ kiL: false, kiF: fehlertext(e) }) }
     this.kocht = false
   }
@@ -510,11 +537,12 @@ export class App extends Component<{ jetzt?: () => number }, U> {
         this.ausfuehren(k); ch.push(t)
         this.tu(d => { d.anpassungen = [{ at: at + i, t: t + '. ' + k.grund, id: k.id, zurueck: { e: k.einheit, x: { ...alt } } }, ...d.anpassungen].slice(0, 60) })
       })
-      this.tu(d => { d.auswertung = { ...x.a, at, ch }; if (x.gross) d.vorschlag = x.gross }, true)
+      this.tu(d => { d.auswertung = { ...x.a, at, ch }; d.ansagen = [...d.ansagen, { d: tag(at), lage: x.a.lage, t: x.a.t }].slice(-12); if (x.gross) d.vorschlag = x.gross }, true)
       this.schreib({ me: false, t: x.a.t + (ch.length ? ' Umgestellt: ' + ch.join('. ') + '.' : ''), src: x.a.src, tag: x.a.tag })
       this.say(x.gross ? 'Dein Coach hat einen Vorschlag für dich' : ch.length ? 'Dein Coach hat den Plan angepasst' : 'Dein Coach hat deine Leistung ausgewertet')
     } catch (e) { this.set({ ausF: fehlertext(e) }) }
     this.set({ ausL: false })
+    this.blockWeiter()
   }
 
   /* ---------- Stimme ---------- */

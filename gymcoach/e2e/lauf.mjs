@@ -8,9 +8,10 @@ import { join } from 'node:path'
 const { chromium } = createRequire(import.meta.url)('playwright')
 /* Künstliche Stimme: 1,5 s Ton, 3 s Stille */
 function ton() { const r = 16000, n = r * 4.5, b = Buffer.alloc(44 + n * 2), p = join(tmpdir(), 'gymcoach-ton.wav'); b.write('RIFF', 0); b.writeUInt32LE(36 + n * 2, 4); b.write('WAVEfmt ', 8); b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(1, 22); b.writeUInt32LE(r, 24); b.writeUInt32LE(r * 2, 28); b.writeUInt16LE(2, 32); b.writeUInt16LE(16, 34); b.write('data', 36); b.writeUInt32LE(n * 2, 40); for (let i = 0; i < r * 1.5; i++) b.writeInt16LE(Math.sin(i / r * 6.283 * (180 + 120 * Math.sin(i / 900))) * 16000 * (.6 + .4 * Math.sin(i / 700)), 44 + i * 2); writeFileSync(p, b); return p }
-const URL_ = 'http://localhost:4198/', nur = process.argv.slice(2).find(x => !x.startsWith('--')), BILDER = process.env.BILDER, HEVY = process.env.HEVY?.split(':')
+// Schneller in Teilen: einmal "npx vite preview --port 4198", dann SERVER=http://localhost:4198/ TEIL=1/3 (2/3, 3/3) nebeneinander
+const [TEIL, VON] = (process.env.TEIL ?? '1/1').split('/').map(Number), URL_ = process.env.SERVER ?? 'http://localhost:4198/', nur = process.argv.slice(2).find(x => !x.startsWith('--')), BILDER = process.env.BILDER, HEVY = process.env.HEVY?.split(':')
 if (BILDER) mkdirSync(BILDER, { recursive: true })
-const server = spawn('npx', ['vite', 'preview', '--port', '4198', '--strictPort'], { cwd: new URL('..', import.meta.url).pathname, detached: true, stdio: 'ignore' })
+const server = process.env.SERVER ? null : spawn('npx', ['vite', 'preview', '--port', '4198', '--strictPort'], { cwd: new URL('..', import.meta.url).pathname, detached: true, stdio: 'ignore' })
 for (let i = 0; i < 60; i++) { try { if ((await fetch(URL_)).ok) break } catch { /* noch nicht da */ } await new Promise(r => setTimeout(r, 150)) }
 const browser = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--autoplay-policy=no-user-gesture-required', '--use-file-for-fake-audio-capture=' + ton()] })
 const muss = (x, t) => { if (!x) throw Error(t) }
@@ -23,7 +24,7 @@ async function handy({ stand = grund, netz = {}, aendern, keys = [] } = {}) {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'de-DE', timezoneId: 'Europe/Berlin', serviceWorkers: 'block' }), s = await ctx.newPage(), fehler = [], fremd = [], rufe = []
   s.setDefaultTimeout(6000)
   s.on('pageerror', e => fehler.push(e.message)); s.on('console', m => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) fehler.push(m.text()) })
-  s.on('request', r => { if (!/^(http:\/\/localhost:4198|data:|blob:)/.test(r.url())) fremd.push(r.url()) })
+  s.on('request', r => { if (!r.url().startsWith(URL_) && !/^(data:|blob:)/.test(r.url())) fremd.push(r.url()) })
   await ctx.route('**/__netz/**', async r => {
     const p = decodeURIComponent(new URL(r.request().url()).pathname.slice(8)), ziel = p.split('/').slice(0, 2).join('/'), k = r.request().postData() ?? ''
     rufe.push({ ziel, p, k })
@@ -143,10 +144,26 @@ const F = {
     await h.tab('Essen'); await h.tipp('Suchen'); await h.s.locator('[role=dialog] input').first().fill('Skyr aldi'); await h.da(/^Skyr/); await h.da('Skyr Natur, Milsani'); await h.bild('skyr'); muss(!/Hirtenkäse/.test(await h.text()), 'Unpassendes gezeigt'); await h.zu()
   },
   'KI-Rezept: Allergie wird abgelehnt, dann korrigiert': async () => {
-    const r = z => ({ name: 'Schnelle Pfanne', minuten: 20, portionen: 1, zutaten: [{ name: 'Reis, roh', gramm: 80 }, { name: z, gramm: 150 }], schritte: [{ text: 'Reis kochen.', minuten: 12, tipp: '' }, { text: 'Alles braten.', minuten: 0, tipp: '' }] })
+    const r = z => ({ name: 'Schnelle Pfanne', minuten: 20, portionen: 1, beschreibung: 'Schnell und gut.', kueche: 'Türkisch', varianten: 'Statt Reis passt Bulgur.', zutaten: [{ name: 'Jasminreis, roh', gramm: 80, teil: 'Hauptzutaten', pro100: { kcal: 350, protein: 7, kohlenhydrate: 78, fett: .6 } }, { name: z, gramm: 150, teil: 'Hauptzutaten', pro100: { kcal: 120, protein: 7, kohlenhydrate: 17, fett: 2.4 } }, { name: 'Paprikapulver, geräuchert', gramm: 3, teil: 'Gewürze', pro100: { kcal: 290, protein: 14, kohlenhydrate: 35, fett: 13 } }], schritte: [{ text: 'Reis kochen.', minuten: 12, tipp: '' }, { text: 'Alles braten.', minuten: 0, tipp: '' }] })
     const h = await handy({ keys: ['or'], aendern: d => { d.profil.allergy[0] = true }, netz: { 'or/chat': (_k, _p, n) => ki(r(n === 1 ? 'Feta' : 'Kichererbsen, Dose')) } })
-    await h.tab('Essen'); await h.tipp('Rezepte', 'Vorschläge', 'Neues Rezept von der KI'); await h.da('Schnelle Pfanne'); await h.bild('rezept')
-    const c = h.rufe.filter(x => x.ziel === 'or/chat'); muss(c.length === 2 && /Feta ist nicht erlaubt/.test(c[1].k), 'Allergen nicht zurückgewiesen'); muss(!/Feta/.test(await h.text()), 'Feta wird gezeigt'); await h.zu()
+    await h.tab('Essen'); await h.tipp('Rezepte', 'Vorschläge', 'Türkisch', 'Rauchig'); await h.bild('kueche'); await h.tipp('Neues Rezept von der KI'); await h.da('Schnelle Pfanne'); await h.da('Kohlenhydr.'); await h.da('So geht es auch'); await h.bild('rezept'); muss(!/nicht gefunden/.test(await h.text()), 'Zutat fehlt')
+    const c = h.rufe.filter(x => x.ziel === 'or/chat'); muss(c.length >= 2 && c.length <= 3 && /Feta ist nicht erlaubt/.test(c[1].k), 'Allergen nicht zurückgewiesen'); muss(!/Feta/.test(await h.text()), 'Feta wird gezeigt'); muss(/Türkisch: /.test(c[0].k) && /geräucherte Paprika, Kreuzkümmel/.test(c[0].k), 'Küche oder Geschmack fehlt')
+    // Zutat ändern, austauschen, speichern, eintragen
+    const k0 = (await h.daten()).ideen[0], sum = r => Math.round(r.it.reduce((a, x) => a + x.k, 0)); await h.tipp('Jasminreis, roh ändern'); await h.s.getByLabel('Menge in Gramm').fill('40'); await h.tipp('Menge übernehmen'); await h.s.waitForTimeout(300); const k1 = (await h.daten()).ideen[0]; muss(sum(k0) - sum(k1) > 100 && k1.it[0].g === 40, 'Menge ändert nichts')
+    await h.tipp('Paprikapulver, geräuchert ändern', 'Austauschen'); await h.s.getByLabel('Lebensmittel suchen').fill('Zwiebel'); await h.tipp(/^Zwiebel/); await h.bild('zutat'); await h.tipp('Menge übernehmen'); await h.s.waitForTimeout(300); const k2 = (await h.daten()).ideen[0]; muss(/Zwiebel/.test(k2.it[2].n) && k2.it[2].g === k1.it[2].g && k2.it[2].teil === 'Gewürze', 'Austausch falsch')
+    await h.tipp('In „Meine Rezepte“ speichern'); await h.tipp(/^Als .* eintragen$/); await h.s.waitForTimeout(300); const e = await h.daten(); muss(e.buch.length === 1 && e.buch[0].kueche === 'Türkisch' && Object.values(Object.values(e.essen)[0]).flat()[0].rz === e.buch[0].id, 'Rezept am Eintrag fehlt'); await h.zu()
+  },
+  'KI-Rezept: fast dasselbe Gericht wird abgelehnt': async () => {
+    const z = (name, gramm, kcal, protein) => ({ name, gramm, teil: 'Hauptzutaten', pro100: { kcal, protein, kohlenhydrate: 5, fett: 1 } }), r = (name, l) => ({ name, beschreibung: '', kueche: 'x', varianten: '', minuten: 20, portionen: 1, zutaten: l, schritte: [{ text: 'Kochen, innen mindestens 70 °C, zwei Minuten lang.', minuten: 12, tipp: '' }, { text: 'Essen.', minuten: 0, tipp: '' }] })
+    const congee = r('Hähnchen-Congee mit Ei', [z('Jasminreis, roh', 90, 350, 7), z('Hähnchenbrust, roh', 200, 105, 23), z('Eier, roh', 110, 140, 12)]), h = await handy({ keys: ['or'], aendern: d => { d.buch = [{ id: 1, n: 'Asiatisches Hähnchen-Congee mit Ei', por: 1, it: [{ n: 'Jasminreis, roh', g: 60, k: 210, p: 4, c: 47, f: 0 }, { n: 'Hähnchenbrust, roh', g: 120, k: 126, p: 27, c: 0, f: 1 }, { n: 'Eier, roh', g: 55, k: 75, p: 7, c: 0, f: 5 }] }] }, netz: { 'or/chat': (_k, _p, n) => ki(n === 1 ? congee : r('Linseneintopf mit Räuchertofu', [z('Linsen, getrocknet', 90, 330, 24), z('Räuchertofu', 180, 160, 17), z('Karotten, roh', 200, 40, 1)])) } })
+    await h.tab('Essen'); await h.tipp('Rezepte', 'Vorschläge', 'Neues Rezept von der KI'); await h.da('Linseneintopf mit Räuchertofu'); const c = h.rufe.filter(x => x.ziel === 'or/chat'); muss(/schonGekocht/.test(c[0].k) && /Zu nah an/.test(c[1].k), 'Wiederholung nicht abgelehnt'); await h.zu()
+  },
+  'Tagebuch: Eintrag antippen, Nährwerte sehen, ändern, verschieben, löschen': async () => {
+    const h = await handy(); await h.tab('Essen'); await h.tipp('Rezepte', 'Vorschläge', 'Frühstück'); await h.s.locator('[role=dialog] button', { hasText: 'Skyr-Bowl' }).first().click(); await h.tipp(/^Als .* eintragen$/); await h.da(/g Protein · \d+ g KH · \d+ g Fett/); await h.bild('tagebuch')
+    const l = async () => Object.values((await h.daten()).essen)[0], alle = async () => Object.values(await l()).flat(), a = (await alle())[0]; await h.tipp(/Skyr-Bowl.* ändern$/); await h.da('Portionen'); await h.tipp('mehr', 'Abendessen'); await h.bild('eintrag'); await h.tipp('Speichern'); await h.s.waitForTimeout(300)
+    const b = (await l()).Abendessen[0]; muss(b.po === 1.5 && Math.abs(b.k / a.k - 1.5) < .01 && Math.abs(b.f / a.f - 1.5) < .01 && (await alle()).length === 1, 'Portion falsch: ' + JSON.stringify(b)); await h.tipp(/Skyr-Bowl.* ändern$/, 'Rezept ansehen und Zutaten ändern'); await h.da('Schritt für Schritt kochen'); await h.tipp('Schließen'); await h.s.waitForTimeout(200); await h.tipp('Schließen')
+    await h.tipp(/Skyr-Bowl.* ändern$/, 'Austauschen'); await h.s.getByLabel('Lebensmittel suchen').fill('Banane'); await h.tipp(/^Banane/); await h.tipp('Eintrag ersetzen'); await h.s.waitForTimeout(300); const c = (await l()).Abendessen; muss(c.length === 1 && /Banane/.test(c[0].n) && c[0].g > 0, 'Nicht ersetzt'); await h.tipp(/Banane.* ändern$/); await h.s.getByLabel('Menge in Gramm').fill('200'); await h.tipp('Speichern'); await h.s.waitForTimeout(300); muss((await l()).Abendessen[0].g === 200, 'Gramm falsch')
+    await h.tipp(/Banane.* ändern$/, 'Löschen'); await h.s.waitForTimeout(300); muss(!(await alle()).length, 'Nicht gelöscht'); await h.zu()
   },
   'Coach: belegte Antwort, Vorschlag erst nach OK': async () => {
     const h = await handy({ keys: ['or'], netz: { 'or/chat': () => ki(sagt('Nimm heute die Kurzversion.', { aktion: { ...KEINE, typ: 'kurz' }, merken: ['Hat dienstags wenig Zeit'] })) } }); await h.tab('Coach'); await h.tipp(/Fragen|Chat/).catch(() => {})
@@ -254,6 +271,6 @@ const F = {
 let schlecht = 0
 const fuehre = async (n, f) => { const t = Date.now(); try { await f(); console.log('ok     ', n, Date.now() - t + ' ms') } catch (e) { schlecht++; console.log('FEHLER ', n, '\n        ', String(e.message).split('\n').slice(0, 5).join('\n         ')) } }
 await fuehre('Einrichten bis zum fertigen Plan', async () => { const h = await handy({ stand: null }); await h.bild('start'); await einrichten(h); await h.da('Noch kein Trainingsplan'); muss(!(await h.daten()).plan.A.length, 'Fester Plan ohne Zutun'); await h.tipp('Mit einer Vorlage anfangen'); await h.tab('Heute'); await h.s.waitForTimeout(400); grund = await h.s.evaluate(() => localStorage.getItem('gymcoach')); await h.bild('heute'); await h.zu() })
-if (grund) { const l = Object.entries(F).filter(([n]) => !nur || n.includes(nur)); await Promise.all(Array.from({ length: 4 }, async () => { for (let x; (x = l.shift());) await fuehre(...x) })) }
-await browser.close(); try { process.kill(-server.pid) } catch { /* schon weg */ }
+if (grund) { const l = Object.entries(F).filter(([n], i) => (!nur || n.includes(nur)) && i % VON === TEIL - 1); await Promise.all(Array.from({ length: 4 }, async () => { for (let x; (x = l.shift());) await fuehre(...x) })) }
+await browser.close(); try { if (server) process.kill(-server.pid) } catch { /* schon weg */ }
 console.log(schlecht ? schlecht + ' Fehler' : 'Alles bestanden'); process.exit(schlecht ? 1 : 0)
