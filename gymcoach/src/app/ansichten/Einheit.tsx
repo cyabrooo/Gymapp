@@ -8,7 +8,7 @@ export function IsWork({ v }: { v: V }) {
     <div style={{ padding: '28px 16px 10px', display: 'flex', alignItems: 'center', gap: 12 }}>
       <button style={{ ...S.round }} aria-label="Training verlassen" onClick={v.leaveWork}><Ic n="x" /></button>
       <div style={{ flex: 1 }}>
-        <b style={{ fontWeight: 600 }}>{'Einheit '}{v.unit}{v.workName ? ', ' + v.workName : ''}</b>
+        <b style={{ fontWeight: 600 }}>{'Einheit '}{v.workUnit}{v.workName ? ', ' + v.workName : ''}</b>
         <div style={{ ...S.muted, fontSize: 15 }}>{v.doneSets}{' von '}{v.allSets}{' Sätzen'}</div>
       </div>
       <button style={{ ...S.round }} aria-label="Mit dem Coach sprechen" onClick={v.openTalk}><Ic n="mic" s={22} /></button>
@@ -36,7 +36,8 @@ export function IsWork({ v }: { v: V }) {
       <div style={{ background: '#181B18', borderRadius: 14, padding: '12px 16px', fontSize: 15 }}>{(v.cur.tip ?? []).map(([t, x]: [string, string]) => <div key={t}><span style={{ ...S.muted }}>{t}: </span>{x}</div>)}{!!v.cur.warum && <div style={{ ...S.muted, marginTop: 6 }}>{v.cur.warum}</div>}</div>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
         {v.sets.map((s: V, i: number) => <div key={i} style={{ background: s.bg, borderRadius: 16, padding: 8, display: 'flex', alignItems: 'center', gap: 6 }}>
-          <div style={{ flex: 1.15, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+          {!v.mitKg && <span style={{ ...S.num, fontSize: 18, flex: 1, paddingLeft: 10, whiteSpace: 'nowrap', ...S.muted }}>{'Satz '}{s.no}</span>}
+          {!!v.mitKg && <div style={{ flex: 1.15, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
             <button style={{ ...S.step2 }} aria-label="Gewicht verringern" onClick={s.wm}><Ic n="minus" /></button>
             <span style={{ textAlign: 'center' }}>
               <input aria-label={`Gewicht in kg, Satz ${s.no}`} inputMode="decimal" value={s.w} onChange={s.setW} onBlur={s.raus} onFocus={s.alles} style={{ ...S.num, fontSize: 25, lineHeight: 1, width: 52, textAlign: 'center', background: 'transparent', border: 0, color: 'inherit', padding: 0 }} />
@@ -44,23 +45,24 @@ export function IsWork({ v }: { v: V }) {
               <span style={{ ...S.muted, fontSize: 13 }}>kg</span>
             </span>
             <button style={{ ...S.step2 }} aria-label="Gewicht erhöhen" onClick={s.wp}><Ic n="plus" /></button>
-          </div>
+          </div>}
           <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-            <button style={{ ...S.step2 }} aria-label="Wiederholungen verringern" onClick={s.rm}><Ic n="minus" /></button>
+            <button style={{ ...S.step2 }} aria-label={(v.sek ? 'Sekunden' : 'Wiederholungen') + ' verringern'} onClick={s.rm}><Ic n="minus" /></button>
             <span style={{ textAlign: 'center' }}>
-              <input aria-label={`Wiederholungen, Satz ${s.no}`} inputMode="numeric" value={s.r} onChange={s.setR} onBlur={s.raus} onFocus={s.alles} style={{ ...S.num, fontSize: 25, lineHeight: 1, width: 34, textAlign: 'center', background: 'transparent', border: 0, color: 'inherit', padding: 0 }} />
+              <input aria-label={`${v.sek ? 'Sekunden' : 'Wiederholungen'}, Satz ${s.no}`} inputMode="numeric" value={s.r} onChange={s.setR} onBlur={s.raus} onFocus={s.alles} style={{ ...S.num, fontSize: 25, lineHeight: 1, width: 34, textAlign: 'center', background: 'transparent', border: 0, color: 'inherit', padding: 0 }} />
               <br />
-              <span style={{ ...S.muted, fontSize: 13 }}>Wdh.</span>
+              <span style={{ ...S.muted, fontSize: 13 }}>{v.sek ? 'Sek.' : 'Wdh.'}</span>
             </span>
-            <button style={{ ...S.step2 }} aria-label="Wiederholungen erhöhen" onClick={s.rp}><Ic n="plus" /></button>
+            <button style={{ ...S.step2 }} aria-label={(v.sek ? 'Sekunden' : 'Wiederholungen') + ' erhöhen'} onClick={s.rp}><Ic n="plus" /></button>
           </div>
           <button onClick={s.tick} aria-pressed={s.done} aria-label="Satz erledigt" style={{ width: 52, height: 52, flex: 'none', borderRadius: 14, border: `2px solid ${s.tb}`, background: s.tbg, color: '#10140A', display: 'grid', placeItems: 'center' }}>
             {!!s.done && <Ic n="check" />}
           </button>
         </div>)}
       </div>
+      {!!v.halten && !v.askRir && <button onClick={v.halten.tap} aria-live="off" style={{ ...S.primary, flex: 'none', background: v.halten.an ? v.acc : '#333833', color: v.halten.an ? '#10140A' : '#F3F5F0', ...(v.halten.an ? { ...S.num, fontSize: 30, minHeight: 72 } : {}) }}>{v.halten.t}</button>}
       {!!v.askRir && <div style={{ ...S.card }}>
-          <b style={{ fontWeight: 600 }}>Wie viele wären noch gegangen?</b>
+          <b style={{ fontWeight: 600 }}>{v.rirT}</b>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4,minmax(0,1fr))', gap: 8, marginTop: 12 }}>
             {v.rirs.map((q: V, i: number) => <button key={i} onClick={q.tap} style={{ ...S.num, fontSize: 22, minHeight: 50, border: 0, borderRadius: 12, background: '#333833', color: '#F3F5F0' }}>{q.t}</button>)}
           </div>

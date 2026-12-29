@@ -138,7 +138,7 @@ export function IsStats({ v }: { v: V }) {
           <span style={{ textAlign: 'right' }}><b style={{ fontWeight: 600 }}>{x.v}</b> <span style={{ ...S.muted, fontSize: 15 }}>{x.d}</span></span>
         </div>)}
       </div>
-      <button onClick={v.goCardio} style={{ ...S.primary, background: v.acc }}>Cardio starten</button>
+      <button onClick={v.freiesCardio} style={{ ...S.primary, background: v.acc }}>Cardio starten</button>
     </>}
     {!!v.vBody && <>
       <div style={{ ...S.card }}>

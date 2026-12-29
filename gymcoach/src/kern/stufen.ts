@@ -36,7 +36,7 @@ export function erkannt(id: string, ws: Workout[]): '' | 'lb' | 'lb2' {
   if (alt !== undefined) return alt as '' | 'lb' | 'lb2'
   let e = deute(gewichte(ws, id))
   if (!e && !EIGEN.includes(UE[id]?.g[0])) { // zu wenig eigene Werte: die anderen Blöcke im Studio entscheiden
-    const l = Object.keys(UE).filter(x => art(x) === 'block' && !EIGEN.includes(UE[x].g[0])).flatMap(x => gewichte(ws, x))
+    const l = Object.keys(UE).filter(x => art(x) === 'block' && !UE[x].eigen && !EIGEN.includes(UE[x].g[0])).flatMap(x => gewichte(ws, x))
     if (l.length >= 8 && deute(l).startsWith('lb')) e = 'lb'
   }
   const r = e === 'kg' ? '' : e

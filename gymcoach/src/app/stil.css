@@ -21,3 +21,9 @@ input,textarea{-webkit-user-select:text;user-select:text}
 .welle{animation:welle 1.5s ease-out infinite}
 @media (prefers-reduced-motion:reduce){.mund,.auge,.welle{animation:none}}
 [role=dialog]>*{flex-shrink:0}
+.leiste .hilfe{display:none}
+.leiste.chat .hilfe,.leiste:focus-within .hilfe{display:flex}
+.leiste>div:last-child>div:focus-within{border-color:var(--acc,#B6F03C)!important}
+.app:has([data-frage]:focus)>nav{display:none!important}
+summary::-webkit-details-marker{display:none}
+summary{list-style:none}

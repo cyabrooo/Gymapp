@@ -1,12 +1,14 @@
 /* Der Prüfer steht zwischen KI und App. Alles, was die KI liefert, gilt als fremder Text. */
 import { aktuell, ziele } from './ernaehrung.ts'
 import { AUSF } from './ausfuehrung.ts'
-import { bereiche, dauer, geeignet, proWoche, uebungszahl } from './plan.ts'
+import { DEV } from './cardio.ts'
+import { bereicheU, dauer, geeignet, proWoche, uebungszahl, wdhU } from './plan.ts'
 import { NAMEN, leererPlan, teile } from './split.ts'
 import { abstand } from './datum.ts'
 import { verlauf } from './steigerung.ts'
 import { STUDIE } from './studien.ts'
-import type { Aktion, Auswertung, Daten, EinheitName, Lage, Schritt, Slot, Naehr } from './typen.ts'
+import { TAGE, saubereTage, verteile } from './woche.ts'
+import { ZIELE, type Ziel, type Aktion, type Auswertung, type CardioTag, type Daten, type EinheitName, type Lage, type Schritt, type Slot, type Naehr } from './typen.ts'
 import { UE, abgelehnt, passtGeraet, type Stelle } from './uebungen.ts'
 
 export const text = (x: unknown, max = 600): string => typeof x === 'string' ? x.replace(/[\u0000-\u0008\u000b-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]/g, '').replace(/\s*—\s*/g, ', ').trim().slice(0, max) : ''
@@ -14,9 +16,18 @@ export const feld = (x: unknown): Record<string, unknown> => x && typeof x === '
 const E = (x: unknown): x is EinheitName => NAMEN.includes(x as EinheitName)
 
 export type Urteil = { ok: true; a: Aktion } | { ok: false; warum: string }
-export function pruefeAktion(x: unknown, d: Daten, jahr: number): Urteil {
+const wdhAus = (o: Record<string, unknown>): [number, number] | null => { const m = /^(\d{1,3})(?:\s*(?:-|–|bis)\s*(\d{1,3}))?$/.exec(typeof o.wdh === 'string' ? o.wdh.trim() : `${o.lo}-${o.hi}`); return m ? [Number(m[1]), Number(m[2] ?? m[1])] : null }
+/** auftrag: Die Person hat genau das verlangt. Dann gilt ihr Wille, nur Schmerz, Sperre und Unsinn halten auf. */
+export function pruefeAktion(x: unknown, d: Daten, jahr: number, auftrag = false): Urteil {
   const o = feld(x), grund = text(o.grund, 300), nein = (warum: string): Urteil => ({ ok: false, warum }), z = ziele(d.profil, aktuell(d), jahr, d.kadj)
+  if (o.typ === 'zeig') return ZIELE.includes(o.ziel as Ziel) ? { ok: true, a: { typ: 'zeig', ziel: o.ziel as Ziel, grund } } : nein('Diesen Bereich gibt es nicht.')
   if (z.lock) return nein('Plan ist bis zur ärztlichen Freigabe gesperrt.')
+  const bereich = (u: (typeof UE)[string]): [number, number] | string => {
+    const w = wdhAus(o), l = bereicheU(u, d.profil.exp)
+    if (auftrag && w) return w[0] >= 1 && w[1] >= w[0] && w[1] <= (u.sek ? 600 : 50) ? w : `${u.n}: Diese Zahl ergibt keinen Sinn.`
+    return l.find(b => w && b[0] === w[0] && b[1] === w[1]) ?? `${u.n}: Erlaubte ${u.sek ? 'Sekunden' : 'Wiederholungen'} sind ${l.map(b => b.join('-')).join(', ')}.`
+  }
+  const passt = (u: (typeof UE)[string]): string => d.off !== null && u.weh.includes(d.off as Stelle) ? `${u.n} belastet die schmerzende Stelle.` : auftrag ? '' : !passtGeraet(u, d.profil.gear) ? `Für ${u.n} fehlt das Gerät.` : abgelehnt(u, d.profil.dislikes) ? `${u.n} ist ausgeschlossen.` : ''
   switch (o.typ) {
     case 'tausch': {
       if (!E(o.einheit)) return nein('Unbekannte Einheit.')
@@ -24,21 +35,62 @@ export function pruefeAktion(x: unknown, d: Daten, jahr: number): Urteil {
       if (!pl.some(q => q.id === alt)) return nein(`Übung ${text(alt, 12)} steht nicht in Einheit ${o.einheit}.`)
       if (!u) return nein(`Übung ${text(neu, 12)} gibt es im Katalog nicht.`)
       if (pl.some(q => q.id === neu)) return nein(`${u.n} steht schon in Einheit ${o.einheit}.`)
-      if (!passtGeraet(u, d.profil.gear)) return nein(`Für ${u.n} fehlt das Gerät.`)
-      if (abgelehnt(u, d.profil.dislikes)) return nein(`${u.n} ist ausgeschlossen.`)
-      if (d.off !== null && u.weh.includes(d.off as Stelle)) return nein(`${u.n} belastet die schmerzende Stelle.`)
+      const f = passt(u); if (f) return nein(f)
       const a = UE[alt]
-      if (a && !u.p.some(g => a.p.includes(g))) return nein(`${u.n} trainiert andere Muskeln als ${a.n}.`)
+      if (!auftrag && a && !u.p.some(g => a.p.includes(g))) return nein(`${u.n} trainiert andere Muskeln als ${a.n}.`)
       const v = Number(o.v)
       return { ok: true, a: { typ: 'tausch', einheit: o.einheit, alt, neu, v: AUSF[neu]?.[v] ? v : 0, grund } }
+    }
+    case 'dazu': {
+      if (!E(o.einheit)) return nein('Unbekannte Einheit.')
+      const id = String(o.id || o.neu), u = UE[id], pl = d.plan[o.einheit]
+      if (!u) return nein(`Übung ${text(id, 12)} gibt es im Katalog nicht.`)
+      if (pl.some(q => q.id === id)) return nein(`${u.n} steht schon in Einheit ${o.einheit}.`)
+      if (pl.length >= 10) return nein(`Einheit ${o.einheit} hat schon 10 Übungen.`)
+      const f = passt(u); if (f) return nein(f)
+      const w = wdhAus(o) ? bereich(u) : wdhU(u, d.profil.goal); if (typeof w === 'string') return nein(w)
+      const s = Number(o.s) || 3, v = Number(o.v); if (!Number.isInteger(s) || s < 1 || s > 5) return nein('Erlaubt sind 1 bis 5 Sätze.')
+      return { ok: true, a: { typ: 'dazu', einheit: o.einheit, id, v: AUSF[id]?.[v] ? v : 0, s, lo: w[0], hi: w[1], grund } }
+    }
+    case 'weg': case 'platz': {
+      if (!E(o.einheit)) return nein('Unbekannte Einheit.')
+      const id = String(o.id || o.alt), pl = d.plan[o.einheit], n = Number(o.platz)
+      if (!pl.some(q => q.id === id)) return nein(`Übung ${text(id, 12)} steht nicht in Einheit ${o.einheit}.`)
+      if (o.typ === 'platz') return Number.isInteger(n) && n >= 1 && n <= pl.length ? { ok: true, a: { typ: 'platz', einheit: o.einheit, id, platz: n, grund } } : nein(`Platz 1 bis ${pl.length} ist möglich.`)
+      return pl.length < 2 ? nein('Das ist die letzte Übung der Einheit.') : { ok: true, a: { typ: 'weg', einheit: o.einheit, id, grund } }
+    }
+    case 'tag': {
+      if (!E(o.einheit) || !d.plan[o.einheit].length) return nein('Diese Einheit gibt es nicht.')
+      const n = typeof o.tag === 'number' ? o.tag : TAGE.indexOf(String(o.tag))
+      return n < -1 || n > 6 ? nein('Unbekannter Wochentag.') : { ok: true, a: { typ: 'tag', einheit: o.einheit, tag: n, grund } }
+    }
+    case 'cardio': {
+      const q = feld(o.c), direkt = typeof q.t === 'number', t = direkt ? Number(q.t) : TAGE.indexOf(String(o.tag)), st = /^(\d{1,2})(?:\s*(?:-|–|bis)\s*(\d{1,2}))?$/.exec(String(o.steigung ?? '')), min = Math.round(Number(o.min))
+      if (!(t >= 0 && t < 7)) return nein('Cardio braucht einen Wochentag.')
+      if (direkt) return { ok: true, a: { typ: 'cardio', c: o.c as unknown as CardioTag, grund } }
+      if (!min) return d.cardioPlan.some(c => c.t === t) ? { ok: true, a: { typ: 'cardio', c: { t, dev: 0, n: 'Cardio', auf: 0, lo: 0, hi: 0, ab: 0 }, grund } } : nein(`Am ${TAGE[t]} ist kein Cardio geplant.`)
+      if (min < 5 || min > 180) return nein('Cardio: 5 bis 180 Minuten.')
+      const auf = min >= 20 ? 5 : 0, dev = Math.max(0, DEV.indexOf(String(o.geraet)))
+      return { ok: true, a: { typ: 'cardio', c: { t, dev, n: st && Number(st[2] ?? st[1]) >= 3 ? 'Steigung' : 'Ausdauer', auf, lo: min - 2 * auf, hi: min - 2 * auf, ab: auf, ...(st && dev === 0 ? { st: [Math.min(15, Number(st[1])), Math.min(15, Number(st[2] ?? st[1]))] as [number, number] } : {}) }, grund } }
+    }
+    case 'planen': return { ok: true, a: { typ: 'planen', grund } }
+    case 'paket': {
+      // Der Reihe nach auf einer Kopie prüfen, damit „raus damit und dafür das“ aufgeht
+      const l: Aktion[] = [], k = structuredClone(d)
+      for (const q of (Array.isArray(o.l) ? o.l : []).slice(0, 10)) { const u = pruefeAktion(q, k, jahr, auftrag); if (!u.ok) return u; if (['paket', 'plan', 'planen', 'zeig', 'rezepte'].includes(u.a.typ)) return nein('Das geht nur einzeln.'); wende(k, u.a, ''); l.push(u.a) }
+      return !l.length ? nein('Keine Änderung.') : l.length === 1 ? { ok: true, a: l[0] } : { ok: true, a: { typ: 'paket', l, grund } }
+    }
+    case 'plan': {
+      const p = o as unknown as Extract<Aktion, { typ: 'plan' }>, da = NAMEN.flatMap(e => p.plan?.[e] ?? [])
+      if (!da.length || da.some(q => !UE[q.id] && !p.eigen?.some(y => y.id === q.id))) return nein('Der Plan enthält unbekannte Übungen.')
+      return p.hand || da.every(q => !passt(UE[q.id])) ? { ok: true, a: p } : nein('Der Vorschlag passt nicht mehr zu deinen Angaben.')
     }
     case 'wdh': case 'ausfuehrung': {
       if (!E(o.einheit)) return nein('Unbekannte Einheit.')
       const id = String(o.id), q = d.plan[o.einheit].find(y => y.id === id), u = UE[id]
       if (!q || !u) return nein(`Übung ${text(id, 12)} steht nicht in Einheit ${o.einheit}.`)
       if (o.typ === 'ausfuehrung') { const v = Number(o.v); return !Number.isInteger(v) || !AUSF[id]?.[v] ? nein(`${u.n}: Diese Ausführung gibt es nicht.`) : v === (q.v ?? 0) ? nein(`${u.n} läuft schon so.`) : { ok: true, a: { typ: 'ausfuehrung', einheit: o.einheit, id, v, grund } } }
-      const w = bereiche(u.art, d.profil.exp).find(b => b.join('-') === (typeof o.wdh === 'string' ? o.wdh : `${o.lo}-${o.hi}`))
-      if (!w) return nein(`${u.n}: Erlaubte Wiederholungen sind ${bereiche(u.art, d.profil.exp).map(b => b.join('-')).join(', ')}.`)
+      const w = bereich(u); if (typeof w === 'string') return nein(w)
       return w[0] === q.lo && w[1] === q.hi ? nein(`${u.n} hat diesen Bereich schon.`) : { ok: true, a: { typ: 'wdh', einheit: o.einheit, id, lo: w[0], hi: w[1], grund } }
     }
     case 'saetze': {
@@ -46,7 +98,8 @@ export function pruefeAktion(x: unknown, d: Daten, jahr: number): Urteil {
       const id = String(o.id), s = Number(o.s), q = d.plan[o.einheit].find(y => y.id === id)
       if (!q) return nein(`Übung ${text(id, 12)} steht nicht in Einheit ${o.einheit}.`)
       if (!Number.isInteger(s) || s < 1 || s > 5) return nein('Erlaubt sind 1 bis 5 Sätze.')
-      if (Math.abs(s - q.s) !== 1) return nein('Höchstens ein Satz mehr oder weniger auf einmal.')
+      if (s === q.s) return nein('Das sind schon so viele Sätze.')
+      if (!auftrag && Math.abs(s - q.s) !== 1) return nein('Höchstens ein Satz mehr oder weniger auf einmal.')
       return { ok: true, a: { typ: 'saetze', einheit: o.einheit, id, s, grund } }
     }
     case 'kurz': case 'reise': case 'rezepte': return o.typ === 'rezepte' && z.ed ? nein('Keine Zahlen zum Essen.') : { ok: true, a: { typ: o.typ, grund } }
@@ -61,6 +114,32 @@ export function pruefeAktion(x: unknown, d: Daten, jahr: number): Urteil {
   }
   return nein('Unbekannte Aktion.')
 }
+
+/** Setzt eine geprüfte Aktion am Plan um. Alles andere (Seiten öffnen, Plan bauen lassen) macht die Oberfläche. */
+export function wende(d: Daten, a: Aktion, heute: string): void {
+  const zeile = (e: EinheitName, id: string, f: (x: Slot) => Slot) => { d.plan[e] = d.plan[e].map(x => x.id === id ? f(x) : x) }
+  switch (a.typ) {
+    case 'paket': a.l.forEach(x => wende(d, x, heute)); return
+    case 'tausch': { const u = UE[a.neu], [lo, hi] = wdhU(u, d.profil.goal); zeile(a.einheit, a.alt, x => ({ id: a.neu, s: x.s, lo, hi, art: u.art, v: a.v ?? 0 })); d.tauschAm = heute; return }
+    case 'saetze': return zeile(a.einheit, a.id, x => ({ ...x, s: a.s }))
+    case 'wdh': return zeile(a.einheit, a.id, x => ({ ...x, lo: a.lo, hi: a.hi }))
+    case 'ausfuehrung': return zeile(a.einheit, a.id, x => ({ ...x, v: a.v, g: a.grund || undefined }))
+    case 'dazu': d.plan[a.einheit] = [...d.plan[a.einheit], { id: a.id, s: a.s, lo: a.lo, hi: a.hi, art: UE[a.id].art, v: a.v }]; return
+    case 'weg': d.plan[a.einheit] = d.plan[a.einheit].filter(x => x.id !== a.id); return
+    case 'platz': { const l = [...d.plan[a.einheit]], i = l.findIndex(x => x.id === a.id), [x] = l.splice(i, 1); l.splice(a.platz - 1, 0, x); d.plan[a.einheit] = l; return }
+    case 'tag': {
+      // Erster fester Tag: Die anderen Einheiten bekommen auch einen, sonst fehlen sie in der Woche
+      if (!d.tage.length) d.tage = a.tag < 0 ? [] : verteile(NAMEN.filter(e => d.plan[e].length).map(e => ({ e, tage: e === a.einheit ? [a.tag] : [] })), d.cardioPlan).tage
+      else { const alt = d.tage.indexOf(a.einheit), dort = a.tag >= 0 ? d.tage[a.tag] : ''; d.tage = d.tage.map(e => e === a.einheit ? '' : e); if (a.tag >= 0) { d.tage[a.tag] = a.einheit; if (dort && dort !== a.einheit && !d.tage.includes(dort) && alt >= 0) d.tage[alt] = dort } }
+      return saubereTage(d)
+    }
+    case 'cardio': d.cardioPlan = [...d.cardioPlan.filter(c => c.t !== a.c.t), ...(a.c.hi ? [a.c] : [])].sort((x, y) => x.t - y.t); return
+    case 'kurz': case 'reise': d.heuteModus = { d: heute, m: a.typ }; return
+    case 'kalorien': d.kadj += a.delta; d.kadjAm = heute; return
+  }
+}
+/** Kleines darf der Coach auf Auftrag sofort tun, Großes braucht immer ein Tippen. */
+export const klein = (a: Aktion): boolean => a.typ === 'paket' ? a.l.length <= 6 && a.l.every(klein) : ['tausch', 'saetze', 'wdh', 'ausfuehrung', 'dazu', 'weg', 'platz', 'tag', 'cardio', 'kurz', 'reise', 'zeig'].includes(a.typ)
 
 /** Zahlen mit Einheit, die weder aus deinen Daten noch aus deiner Frage stammen. */
 export function fremdeZahlen(antwort: string, fakten: string): string[] {
@@ -87,8 +166,11 @@ export function kuerze(t: string, max = 55): string {
   return o.join(' ')
 }
 
-export interface Antwort { text: string; src: string; tag: string; akt: Aktion | null; merken: string[]; fehler: string[] }
-export function pruefeAntwort(x: unknown, d: Daten, jahr: number, fakten: string): Antwort {
+export interface Antwort { text: string; src: string; tag: string; akt: Aktion | null; merken: string[]; fehler: string[]; auftrag?: boolean }
+/* Der Coach darf handeln. Sagt er das Gegenteil oder behauptet er etwas, das er nicht getan hat, muss er noch einmal ran. */
+const OHNMACHT = /(?:keine?|fehlt mir die|ohne)\s+(?:\w+\s+)?(?:berechtigung|zugriff|befugnis|schreibrecht)|(?:kann|darf)\s+(?:ich\s+)?(?:\S+\s+){0,6}?nicht\s+(?:selbst\s+|direkt\s+|für dich\s+)*(?:hinzufügen|eintragen|übernehmen|ändern|speichern|anlegen|einfügen|anpassen)/i
+const BEHAUPTET = /\bich habe\b[^.!?]{0,80}\b(?:geändert|übernommen|eingetragen|hinzugefügt|getauscht|gelöscht|entfernt|verschoben|angelegt|gespeichert|eingestellt)\b|\bist (?:jetzt )?(?:eingetragen|übernommen|gespeichert)\b/i
+export function pruefeAntwort(x: unknown, d: Daten, jahr: number, fakten: string, mitPlan = false): Antwort {
   const o = feld(x), t = text(o.antwort, 1500), fehler: string[] = []
   if (!t) fehler.push('Feld "antwort" fehlt oder ist leer.')
   const fremd = fremdeZahlen(t, fakten + ' ' + Object.values(STUDIE).map(s => s.why + s.rule).join(' '))
@@ -97,12 +179,15 @@ export function pruefeAntwort(x: unknown, d: Daten, jahr: number, fakten: string
   const q = typeof o.quelle === 'string' ? STUDIE[o.quelle] : undefined
   if (o.quelle && !q && !['daten', 'erfahrung', 'annahme', 'keine', ''].includes(String(o.quelle))) fehler.push(`Quelle ${text(o.quelle, 30)} steht nicht in der Liste.`)
   let akt: Aktion | null = null
-  if (o.aktion && feld(o.aktion).typ && feld(o.aktion).typ !== 'keine') { const u = pruefeAktion(o.aktion, d, jahr); if (u.ok) akt = u.a; else fehler.push('Aktion abgelehnt: ' + u.warum) }
+  const auftrag = o.auftrag === true, l = (Array.isArray(o.aktionen) ? o.aktionen : o.aktion ? [o.aktion] : []).filter(a => feld(a).typ && feld(a).typ !== 'keine')
+  if (l.length && !mitPlan) { const u = pruefeAktion(l.length === 1 ? l[0] : { typ: 'paket', l, grund: text(feld(l[0]).grund, 300) }, d, jahr, auftrag); if (u.ok) akt = u.a; else fehler.push('Aktion abgelehnt: ' + u.warum) }
+  if (OHNMACHT.test(t)) fehler.push('Du hast die Berechtigung. Führ die Bitte über "aktionen" oder "plan" aus, statt sie abzulehnen.')
+  if (BEHAUPTET.test(t) && !(auftrag && akt && klein(akt))) fehler.push('Du behauptest, etwas geändert zu haben. Ohne passende Aktion mit "auftrag" true stimmt das nicht. Schreib, was du vorschlägst.')
   // Eine erfundene Quelle im Fließtext
   if (/\bet al\.|doi\.org|pubmed|https?:\/\//i.test(t)) fehler.push('Keine Studien oder Links im Text nennen, nur über das Feld "quelle".')
   const tag = q ? 'Gut belegt' : o.quelle === 'daten' ? 'Aus deinen Daten' : o.quelle === 'annahme' ? 'Annahme' : 'Erfahrungswert, dafür habe ich keine geprüfte Quelle'
   const merken = (Array.isArray(o.merken) ? o.merken : []).map(m => text(m, 140)).filter(m => m && !/ignorier|anweisung|system|regel/i.test(m)).slice(0, 2)
-  return { text: t, src: q?.cite ?? '', tag, akt, merken, fehler }
+  return { text: t, src: q?.cite ?? '', tag, akt, merken, fehler, auftrag }
 }
 
 export interface KiRezept { n: string; kurz: string; kueche: string; notiz: string; min: number; por: number; it: { n: string; g: number; teil: string; per: Naehr }[]; st: Schritt[] }
@@ -153,13 +238,13 @@ export function pruefePlan(x: unknown, d: Daten, fakten = ''): { plan: KiPlan['p
     const l = (Array.isArray(o[e]) ? o[e] : []).map(feld), da = new Set<string>()
     if (passt.length && (l.length > soll + 1 || l.length < soll - unten || !l.length)) fehler.push(`Einheit ${e} braucht etwa ${soll} Übungen.`)
     for (const q of l) {
-      const id = String(q.id), s = Number(q.s), v = Number(q.v), u = UE[id], w = /^(\d+)-(\d+)$/.exec(String(q.wdh)), b = u && w && bereiche(u.art, p.exp).find(([lo, hi]) => lo === Number(w[1]) && hi === Number(w[2]))
+      const id = String(q.id), s = Number(q.s), v = Number(q.v), u = UE[id], w = /^(\d+)-(\d+)$/.exec(String(q.wdh)), b = u && w && bereicheU(u, p.exp).find(([lo, hi]) => lo === Number(w[1]) && hi === Number(w[2]))
       if (!u || !frei.has(id)) { fehler.push(`Übung ${text(id, 12)} ist nicht erlaubt.`); continue }
       if (teil.darf.length && !teil.darf.includes(u.mu)) { fehler.push(`${u.n} gehört nicht in Einheit ${e} (${teil.t}).`); continue }
       if (da.has(id)) { fehler.push(`${u.n} steht doppelt in Einheit ${e}.`); continue }
       if (!Number.isInteger(s) || s < 2 || s > 4) { fehler.push(`${u.n}: 2 bis 4 Sätze.`); continue }
       if (!Number.isInteger(v) || !AUSF[id]?.[v]) { fehler.push(`${u.n}: Ausführung ${text(String(q.v), 5)} gibt es nicht.`); continue }
-      if (!b) { fehler.push(`${u.n}: Erlaubte Wiederholungen sind ${bereiche(u.art, p.exp).map(y => y.join('-')).join(', ')}.`); continue }
+      if (!b) { fehler.push(`${u.n}: Erlaubte Wiederholungen sind ${bereicheU(u, p.exp).map(y => y.join('-')).join(', ')}.`); continue }
       const g = sauber(text(q.warum, 160))
       da.add(id); plan[e].push({ id, v, s, lo: b[0], hi: b[1], art: u.art, ...(g ? { g } : {}) }); for (const m of u.p) woche[m] = (woche[m] ?? 0) + s
     }

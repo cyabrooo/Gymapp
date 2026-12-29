@@ -12,6 +12,10 @@ export const wdh = (art: PausenArt, goal: number): [number, number] => art <= 1 
 /* Wiederholungsbereiche, aus denen KI und Person wählen. */
 export const BEREICHE: [number, number][] = [[5, 8], [6, 10], [8, 10], [8, 12], [10, 12], [10, 15], [12, 15], [15, 20]]
 export const bereiche = (art: PausenArt, exp: number): [number, number][] => BEREICHE.filter(([lo, hi]) => art <= 1 ? hi <= 12 && (exp > 0 || lo >= 8) : lo >= 8)
+/* Gehaltene Übungen rechnen in Sekunden. */
+export const SEKUNDEN: [number, number][] = [[20, 30], [30, 45], [45, 60]]
+export const bereicheU = (u: Uebung, exp: number): [number, number][] => u.sek ? SEKUNDEN : bereiche(u.art, exp)
+export const wdhU = (u: Uebung, goal: number): [number, number] => u.sek ? [30, 45] : wdh(u.art, goal)
 export const uebungszahl = (p: Profil): number => p.dur <= 45 ? 5 : p.dur <= 60 ? 6 : 7
 const saetze = (art: PausenArt, exp: number): number => art <= 1 ? (exp === 0 ? 2 : 3) : exp === 2 ? 3 : 2
 
@@ -39,7 +43,7 @@ export function baueplan(p: Profil, bekannt: Set<string> = new Set()): Record<Ei
       }
       if (!u) continue
       heute.add(u.id); wie[u.id] = (wie[u.id] ?? 0) + 1
-      const [lo, hi] = wdh(u.art, p.goal)
+      const [lo, hi] = wdhU(u, p.goal)
       plan[e].push({ id: u.id, s: Math.min(4, saetze(u.art, p.exp) + (FOKUS[p.fokus]?.includes(u.mu) && p.exp > 0 && u.art <= 1 ? 1 : 0)), lo, hi, art: u.art, v: 0 })
     }
     if (!voll) plan[e].sort((a, b) => Math.min(a.art, 2) - Math.min(b.art, 2)) // große Übungen zuerst, solange die Kraft frisch ist
@@ -57,7 +61,7 @@ export const danach = (plan: Daten['plan'], e: EinheitName): EinheitName => { co
 export const planLeer = (d: Pick<Daten, 'plan'>): boolean => EINHEITEN.every(e => !d.plan[e].length)
 
 /** Neue Zeile fürs Zusammenstellen von Hand, mit üblichen Startwerten. */
-export const neuerSlot = (u: Uebung, p: Profil): Slot => { const [lo, hi] = wdh(u.art, p.goal); return { id: u.id, s: saetze(u.art, p.exp), lo, hi, art: u.art, v: 0 } }
+export const neuerSlot = (u: Uebung, p: Profil): Slot => { const [lo, hi] = wdhU(u, p.goal); return { id: u.id, s: saetze(u.art, p.exp), lo, hi, art: u.art, v: 0 } }
 /** Was einer von Hand gebauten Einheit fehlt. Eigene Namen kennt die App nicht, dann schweigt sie. */
 export function luecken(l: Slot[], p: Profil, titel = ''): string[] {
   const q = SPLITS.flatMap(s => s.teile(4)).find(x => x.t === titel)

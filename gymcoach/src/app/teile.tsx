@@ -2,6 +2,14 @@
 import { memo, useEffect, useRef, useState } from 'react'
 import { S } from './stil.ts'
 const I: Record<string, string> = {
+  kraft: 'M3 9.500v5M6 6.500v11M18 6.500v11M21 9.500v5M6 12h12',
+  lauf: 'M14.500 4.800h.01M8 9.500l4-2 3 2.500 3 .5M12 7.500l-1.500 5.500 3.500 2.500v4.500M10.500 13L9 16.500H5.500',
+  stimme: 'M4 10v4M8 7v10M12 4v16M16 8v8M20 10.500v3',
+  tage: 'M4 6.500h16v13H4zM4 10.500h16M8 4v4M16 4v4',
+  stift: 'M4 20l1-4L16 5l3 3L8 19zM13.500 7.500l3 3',
+  split: 'M4 5h7v6H4zM13 5h7v6h-7zM4 13h7v6H4zM13 13h7v6h-7z',
+  klapp: 'M6 9.500l6 6 6-6',
+  mehr: 'M5 12h.01M12 12h.01M19 12h.01',
   back: 'M15 5l-7 7 7 7',
   check: 'M5 12.500l4.500 4.500L19 7',
   minus: 'M6 12h12',
@@ -38,6 +46,7 @@ export const Figur = memo(({ f, w, acc }: { f: Fig & { smile: number; open: numb
 export function Clip({ id, laeuft, langsam, name, tap }: { id: string; laeuft: boolean; langsam: boolean; name: string; tap: () => void }) {
   const r = useRef<HTMLVideoElement>(null), [weg, setWeg] = useState(false)
   useEffect(() => { const x = r.current; if (!x) return; x.playbackRate = langsam ? 0.5 : 1; if (laeuft) x.play().catch(() => {}); else x.pause() }, [laeuft, langsam, id])
+  if (!id) return null
   return <div style={{ borderRadius: 18, background: '#fff', position: 'relative', display: 'grid', placeItems: 'center', minHeight: 250, overflow: 'hidden', flex: 'none' }}>
     {weg ? <p style={{ color: '#333', margin: 20 }}>Für diese Übung gibt es keinen Clip.</p> : <video key={id} ref={r} src={`./medien/clip/${id}.mp4`} poster={`./medien/still/${id}.webp`} loop muted playsInline autoPlay={laeuft} onError={() => setWeg(true)} onClick={tap} aria-label={'Ausführung: ' + name} style={{ width: 250, height: 250, objectFit: 'contain' }} />}
     {!laeuft && !weg && <button onClick={tap} aria-label="Abspielen" style={{ ...S.round, position: 'absolute', width: 76, height: 76, borderRadius: 38, background: '#10140A', color: '#fff' }}><svg width="34" height="34" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4l13 8-13 8z" /></svg></button>}
@@ -46,7 +55,10 @@ export function Clip({ id, laeuft, langsam, name, tap }: { id: string; laeuft: b
 }
 
 /** Stand des Trainingsplans: Coach baut, noch keiner da, Fehler oder nur eine Vorlage. */
-export function PlanKarte({ k, acc }: { k: { t: string; d: string; l?: boolean; f?: boolean; k: { t: string; h?: boolean; tap: () => void }[] } | null; acc: string }) {
+/** Standbild einer Übung, damit man sie erkennt. */
+export const Still = ({ id, w = 56 }: { id: string; w?: number }) => { const [weg, setWeg] = useState(false); return <span style={{ width: w, height: w, flex: 'none', borderRadius: 12, overflow: 'hidden', background: weg || !id ? '#333833' : '#fff', color: '#A3AA9E', display: 'grid', placeItems: 'center' }}>{weg || !id ? <Ic n="kraft" /> : <img src={`./medien/still/${id}.webp`} alt="" onError={() => setWeg(true)} style={{ width: w, height: w, objectFit: 'contain' }} />}</span> }
+
+export function PlanKarte({ k, acc }: { k: { t: string; d: string; l?: boolean; f?: boolean; k: { t: string; h?: boolean; tap: () => void }[]; w?: { t: string; tap: () => void }[] } | null; acc: string }) {
   if (!k) return null
   return <div style={{ ...S.card, boxShadow: 'inset 0 0 0 2px ' + (k.f ? '#FF9B8A' : acc) }} role={k.f ? 'alert' : 'status'}>
     <b style={{ fontWeight: 600, fontSize: 20 }}>{k.t}</b>
@@ -54,6 +66,7 @@ export function PlanKarte({ k, acc }: { k: { t: string; d: string; l?: boolean; 
     {!!k.l && <div className="laeuft" style={{ height: 4, borderRadius: 2, marginTop: 14, background: '#2B302B', overflow: 'hidden' }}><div style={{ height: 4, width: '35%', borderRadius: 2, background: acc }} /></div>}
     {!!k.k.length && <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 14 }}>
       {k.k.map(b => <button key={b.t} onClick={b.tap} style={b.h ? { ...S.primary, background: acc } : { ...S.ghost }}>{b.t}</button>)}
+      {!!k.w && <details><summary style={{ minHeight: 44, display: 'flex', alignItems: 'center', justifyContent: 'center', color: acc, fontWeight: 500 }}>Andere Wege</summary><div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>{k.w.map(b => <button key={b.t} onClick={b.tap} style={{ ...S.ghost }}>{b.t}</button>)}</div></details>}
     </div>}
   </div>
 }

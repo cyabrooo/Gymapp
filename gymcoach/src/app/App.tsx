@@ -12,16 +12,18 @@ import { ausOff, ean, flach, merke, mitWerten, ohneLaden, suche, vomFoto } from 
 import { variante } from '../kern/ausfuehrung.ts'
 import { art, hoeher, leiter, passend, tiefer } from '../kern/stufen.ts'
 import { auswertungFaellig } from '../kern/leistung.ts'
-import { EINHEITEN, PAUSE_S, alternative, baueplan, belegt, danach, geeignet, heutigePlan, neuerSlot, planLeer, wdh } from '../kern/plan.ts'
-import { feld, pruefeAktion, verstoss } from '../kern/pruefer.ts'
+import { EINHEITEN, PAUSE_S, alternative, baueplan, belegt, danach, geeignet, heutigePlan, neuerSlot, planLeer } from '../kern/plan.ts'
+import { feld, klein, pruefeAktion, verstoss, wende } from '../kern/pruefer.ts'
 import { sicherheit } from '../kern/sicherheit.ts'
 import { blockFaellig, tauschVorschlag } from '../kern/langfrist.ts'
 import { verlauf, zielgewicht } from '../kern/steigerung.ts'
-import { leereDaten, type Aktion, type Daten, type EinheitName, type Gegessen, type MahlzeitName, MAHLZEITEN, type Laufend, type Lebensmittel, type Nachricht, type Rezept, type Slot } from '../kern/typen.ts'
-import { UE, type Uebung } from '../kern/uebungen.ts'
+import { leereDaten, type Aktion, type Daten, type EinheitName, type Gegessen, type CardioTag, type MahlzeitName, MAHLZEITEN, type Laufend, type Lebensmittel, type Nachricht, type Rezept, type Slot, type Ziel } from '../kern/typen.ts'
+import { UE, inSek, wdhT, type Uebung } from '../kern/uebungen.ts'
 import { Leser, NAMEN, meins, start as waageBefehle } from '../kern/waage.ts'
 import { auswerten, checkWoche, faellig } from '../kern/wochencheck.ts'
 import { DEV } from '../kern/cardio.ts'
+import { TAGE, cardioText, dran, laufPhasen, saubereTage, verteileReihum } from '../kern/woche.ts'
+import { stelleBereit } from '../kern/eigene.ts'
 import { rezepte } from '../kern/rezepte.ts'
 import { ueberrasche } from '../kern/kuechen.ts'
 import { fragCoach, kiAuswertung, kiPlan, kiRezept, liesFoto, liesPlan } from '../ki/coach.ts'
@@ -29,7 +31,7 @@ import { hoer, sprich, stimmen } from '../ki/eleven.ts'
 import { hoere, type Hoerer } from '../ki/mikrofon.ts'
 import { SPLITS, empfehlung, leererPlan, splitVon, titelVon } from '../kern/split.ts'
 import { GEDULD, offenerSatz } from '../kern/ohr.ts'
-import { alsPlan, ausKi, ausText, ausVerlauf, beurteile, type PlanFund } from '../kern/planimport.ts'
+import { alsAktion, alsFund, alsPlan, ausKi, ausText, ausVerlauf, beurteile, type PlanFund } from '../kern/planimport.ts'
 import { KiFehler, modelle, testeKey } from '../ki/openrouter.ts'
 import { G } from '../geraet/bruecke.ts'
 import { verkleinern, waehle, waehleMehrere } from '../geraet/bild.ts'
@@ -40,13 +42,25 @@ import { Rahmen } from './Rahmen.tsx'
 import { FIGS } from './teile.tsx'
 import { start, type Blatt, type Schirm, type U } from './zustand.ts'
 
+const MAX_FRAGE = 6000
 const fehlertext = (e: unknown): string => e instanceof KiFehler || e instanceof Error ? e.message : String(e)
+const ZIEL: Record<Ziel, string> = { training: 'Training', woche: 'Wochentage', essen: 'Essen', scannen: 'Strichcode scannen', tellerfoto: 'Teller-Foto', gewicht: 'Gewicht', wochencheck: 'Wochen-Check', rezepte: 'Rezepte', erfolge: 'Erfolge', muskeln: 'Muskelansicht', cardio: 'Cardio', split: 'Split', einstellungen: 'Einstellungen', import: 'Plan mitbringen' }
+/** Zustimmung zu dem, was der Coach zuletzt vorgeschlagen hat. */
+const JA = /^(?:ja|jap|jo|ok(?:ay)?|gerne?|passt|einverstanden|mach(?:s| das| es| den plan)?|übernehmen|übernimm(?: ihn| das| es| den plan)?|los|bitte)(?:[\s,.!]+(?:ja|ok(?:ay)?|bitte|gerne?|genau|so|mach(?: das| es)?|übernehmen|übernimm(?: ihn| das| es| den plan)?|passt))*[\s.!]*$/i
+type Reaktion = Omit<Nachricht, 'at' | 'me'>
 export class App extends Component<{ jetzt?: () => number }, U> {
   jetzt = this.props.jetzt ?? Date.now
   d: Daten = leereDaten(new Date(this.jetzt()).getFullYear())
   state: U = start(tag(this.jetzt()))
   v: V = {}
   figur = new Figur3D(() => this.v.figStand, n => this.set({ msel: this.state.msel === n ? 0 : n }), () => this.set({ mErr: true }))
+  private halt = (): void => { // Stoppuhr für gehaltene Übungen: läuft ab, piept, hakt ab. Bei zwei Seiten kommt die andere gleich danach
+    const z = this.state.hz!, l = this.d.laufend, x = l?.plan[z.ex], e = this.d.einst; if (!l || !x || l.ex !== z.ex) return this.set({ hz: null })
+    G.ton({ ton: e.tms.snd ? e.ton : -1, vib: e.tms.vib }).catch(() => {})
+    if (UE[x.id]?.proSeite && z.s === 1) { this.say('Seite wechseln'); return this.set({ hz: { ...z, s: 2, end: this.jetzt() + 5000 + l.sets[z.ex][z.j].r * 1000 } }) }
+    this.set({ hz: null }); if (!l.sets[z.ex][z.j].done) this.abhaken(z.j)
+  }
+  halten = (j: number): void => { const l = this.d.laufend!; if (this.state.hz) return this.set({ hz: null }); if (l.restEnd) this.pauseAb(0); this.set({ hz: { ex: l.ex, j, s: 1, end: this.jetzt() + 3000 + l.sets[l.ex][j].r * 1000 } }) }
   private takt = 0
   private toastAus = 0
   private schreibt = 0
@@ -69,7 +83,8 @@ export class App extends Component<{ jetzt?: () => number }, U> {
 
   /* ---------- Speichern ---------- */
   tu = (f: (d: Daten) => void, sofort = false): void => {
-    f(this.d); this.offen = true; clearTimeout(this.schreibt)
+    const tage = this.d.tage.join(); f(this.d); if (this.d.tage.join() !== tage) this.d.tageAb = this.heute()
+    this.offen = true; clearTimeout(this.schreibt)
     if (sofort) this.sichere(); else this.schreibt = window.setTimeout(this.sichere, 250)
     this.setState(s => ({ n: s.n + 1 }))
   }
@@ -116,6 +131,7 @@ export class App extends Component<{ jetzt?: () => number }, U> {
   }
   private tick = (): void => {
     const s = this.state, l = this.d.laufend, t = this.jetzt()
+    if (s.hz && t >= s.hz.end) return this.halt()
     if (l?.restEnd && t >= l.restEnd) {
       const t0 = l.restEnd, e = this.d.einst; this.tu(d => { if (d.laufend) d.laufend.restEnd = 0 })
       if (!e.tms.lock && t - t0 < 5000 && document.visibilityState === 'visible') G.ton({ ton: e.tms.snd ? e.ton : -1, vib: e.tms.vib }).catch(() => {})
@@ -124,7 +140,7 @@ export class App extends Component<{ jetzt?: () => number }, U> {
     const kt = s.kt.filter(k => k.end > t), tag1 = this.heute()
     if (kt.length < s.kt.length) { this.say(s.kt.find(k => k.end <= t)!.l + ' ist fertig'); return this.set({ kt }) }
     if (s.live) this.setState(x => ({ ls: Math.floor((t - this.liveAb) / 1000), n: x.n + 1 }))
-    else if (l?.restEnd || kt.length || (this.d.lauf && s.screen === 'run')) this.setState(x => ({ n: x.n + 1 }))
+    else if (l?.restEnd || s.hz || kt.length || (this.d.lauf && s.screen === 'run')) this.setState(x => ({ n: x.n + 1 }))
     else if (tag1 !== this.tagJetzt) { this.tagJetzt = tag1; this.set({ tag: tag1, day: 6 }) }
   }
   private tagJetzt = this.heute()
@@ -147,8 +163,9 @@ export class App extends Component<{ jetzt?: () => number }, U> {
     if (s.screen === 'onboarding') return s.step ? this.set({ step: s.step - 1 }) : this.d.profil.fertig ? this.geh('settings') : undefined
     if (s.screen === 'talk') { this.stille(); return this.geh(s.from) }
     if (s.screen === 'check') { this.diktatAus(); return this.geh('coach', { ct: 1 }) }
-    if (s.screen === 'run') return this.geh('plan', { kind: 1 })
-    if (s.screen === 'plan' && s.pe) return this.set({ pe: false, pz: [] })
+    if (s.screen === 'run') return this.geh('today')
+    if (s.screen === 'plan' && s.pe) return this.set({ pe: false, pz: [], auf: '' })
+    if (s.screen === 'plan' && s.pv) return this.set({ pv: 0 })
     if (s.screen === 'stats' && s.sub) return this.set({ sub: 0 })
     this.geh('today')
   }
@@ -179,12 +196,12 @@ export class App extends Component<{ jetzt?: () => number }, U> {
   neuEinrichten = (): void => { this.planSchluessel = this.planKey(); this.geh('onboarding', { step: 1 }) }
 
   /* ---------- Training ---------- */
-  trainingStart = (): void => {
+  trainingStart = (e?: EinheitName): void => {
     if (this.d.laufend) return this.geh('work')
     if (this.ziele().lock) return this.say('Erst die ärztliche Freigabe bestätigen')
-    const unit = this.state.unit ?? this.d.naechste, modus = this.modus(), plan = heutigePlan(this.d, unit, modus), h = this.heute()
+    const unit = e ?? this.state.unit ?? dran(this.d, this.heute()), modus = this.modus(), plan = heutigePlan(this.d, unit, modus), h = this.heute()
     if (!plan.length) return this.say('Für heute bleibt keine passende Übung übrig')
-    const sets = plan.map(x => { const z = zielgewicht(x, this.d, h), v = verlauf(this.d.workouts, x.id), l = v[v.length - 1]?.sets; return Array.from({ length: x.s }, (_, j) => ({ w: z.w, r: z.grund === 'gleich' && l?.[j] ? Math.max(x.lo, Math.min(x.hi, l[j].r + 1)) : x.lo, done: false, rir: null })) })
+    const sets = plan.map(x => { const z = zielgewicht(x, this.d, h), v = verlauf(this.d.workouts, x.id), l = v[v.length - 1]?.sets; return Array.from({ length: x.s }, (_, j) => ({ w: z.w, r: (z.grund === 'gleich' || z.grund === 'ohne') && l?.[j] ? Math.max(x.lo, Math.min(x.hi, l[j].r + (inSek(x) ? 5 : 1))) : x.lo, done: false, rir: null })) })
     this.tu(d => { d.laufend = { unit, modus, start: this.jetzt(), ex: 0, plan, sets, warm: modus !== 'reise', restEnd: 0, px: {}, note: '' } }, true)
     this.geh('work', { rir: null }); this.wach(true)
   }
@@ -212,7 +229,7 @@ export class App extends Component<{ jetzt?: () => number }, U> {
       o.sets[o.ex][j].rir = [0, 2, 3, 4][i]
       o.sets[o.ex].forEach((q, k) => { if (k > j && !q.done) q.w = inc ? neu(q.w) : q.w })
       if (laenger) { o.px[o.ex] = 30 }
-      o.note = d && mehr ? (d > 0 ? `Das war leicht. Die nächsten Sätze: ${kg}.` : `Das war am Limit. Die nächsten Sätze: ${kg}${laenger ? ' und 30 Sekunden mehr Pause.' : '.'}`) : !inc ? (i === 3 ? 'Das war leicht. Mach die nächsten Wiederholungen langsamer.' : 'Passt. Weiter so.') : i === 3 ? 'Das war leicht. Beim nächsten Mal wird es schwerer.' : i === 0 ? 'Das war am Limit. Gut, dass es der letzte Satz war.' : 'Passt genau. Das Gewicht bleibt.'
+      o.note = d && mehr ? (d > 0 ? `Das war leicht. Die nächsten Sätze: ${kg}.` : `Das war am Limit. Die nächsten Sätze: ${kg}${laenger ? ' und 30 Sekunden mehr Pause.' : '.'}`) : !inc ? (i === 3 ? inSek(x) ? 'Das war leicht. Halte beim nächsten Satz 5 Sekunden länger.' : 'Das war leicht. Mach die nächsten Wiederholungen langsamer.' : 'Passt. Weiter so.') : i === 3 ? 'Das war leicht. Beim nächsten Mal wird es schwerer.' : i === 0 ? 'Das war am Limit. Gut, dass es der letzte Satz war.' : 'Passt genau. Das Gewicht bleibt.'
     })
     if (laenger && l.restEnd) this.pauseAb((l.restEnd - this.jetzt()) / 1000 + 30)
     this.set({ rir: null })
@@ -283,7 +300,7 @@ export class App extends Component<{ jetzt?: () => number }, U> {
     this.set({ planL: true, planF: '' })
     try {
       const r = await kiPlan(this.umfeld, block), h = this.heute(), grund = r.grund || 'Aus deinen Angaben und deinem Verlauf gebaut.'
-      this.tu(d => { if (vorschlag) d.vorschlag = { typ: 'plan', plan: r.plan, titel: r.titel, grund }; else { this.merkePlan(d); d.plan = r.plan; d.planTitel = r.titel; d.naechste = belegt(r.plan)[0]; d.planVon = 'ki'; d.planGrund = grund; d.kiPlanAm = h; d.vorschlag = null } }, true)
+      this.tu(d => { if (vorschlag) d.vorschlag = { typ: 'plan', plan: r.plan, titel: r.titel, grund }; else { this.merkePlan(d); d.plan = r.plan; d.planTitel = r.titel; this.tageNeu(d); d.naechste = belegt(r.plan)[0]; d.planVon = 'ki'; d.planGrund = grund; d.kiPlanAm = h; d.vorschlag = null } }, true)
       this.say(vorschlag ? 'Der Vorschlag liegt beim Coach' : 'Dein Coach hat deinen Plan erstellt')
     } catch (e) { this.set({ planF: fehlertext(e) }) }
     this.set({ planL: false })
@@ -305,20 +322,25 @@ export class App extends Component<{ jetzt?: () => number }, U> {
     if (!this.state.keys.or) return this.set({ sheet: 'frage', fr: { titel: 'Plan neu erstellen', cta: 'Schlüssel eintragen', t: 'Dafür braucht dein Coach den OpenRouter-Schlüssel. Ohne ihn änderst du den Plan von Hand: Tippe eine Übung an oder füge eine hinzu.', ja: () => { this.set({ sheet: null }); this.keyAuf() } } })
     this.set({ sheet: 'frage', fr: { titel: 'Plan neu erstellen', cta: 'Vorschlag erstellen', t: `Dein Coach baut den Plan neu, aus deinen Angaben und dem Verlauf. Split: ${SPLITS[splitVon(this.d.profil) - 1].t}. Die App prüft jede Übung. Dein Plan ändert sich erst, wenn du den Vorschlag annimmst.`, ja: () => { this.geh('coach', { ct: 0 }); this.planBauen(true) } } })
   }
-  planVorlage = (): void => { this.tu(d => { this.merkePlan(d); d.plan = baueplan(d.profil, new Set(d.workouts.flatMap(w => w.entries.map(e => e.id)))); d.planTitel = titelVon(d.profil); d.naechste = 'A'; d.planVon = 'regel'; d.planGrund = '' }, true); this.set({ planF: '' }); this.geh('plan', { kind: 0, pv: 0 }); this.say('Vorlage geladen. Tippe eine Übung an, um sie zu ändern.') }
+  planVorlage = (): void => { this.tu(d => { this.merkePlan(d); d.plan = baueplan(d.profil, new Set(d.workouts.flatMap(w => w.entries.map(e => e.id)))); d.planTitel = titelVon(d.profil); this.tageNeu(d); d.naechste = 'A'; d.planVon = 'regel'; d.planGrund = '' }, true); this.set({ planF: '' }); this.geh('plan', { pv: 0 }); this.say('Vorlage geladen. Tippe eine Übung an, um sie zu ändern.') }
   /** Jede Planänderung von Hand läuft hier durch: merkt sich den Stand fürs Rückgängig und hält die nächste Einheit gültig. */
+  /** Alles, was zum Plan gehört, als ein Stück zum Vergleichen und Zurückholen. */
+  stand = (): string => { const d = this.d; return JSON.stringify([d.plan, d.planTitel, d.tage, d.cardioPlan, d.heuteModus]) }
+  private standSetzen = (x: string): void => this.tu(d => { [d.plan, d.planTitel, d.tage, d.cardioPlan, d.heuteModus] = JSON.parse(x) as [Daten['plan'], Daten['planTitel'], Daten['tage'], CardioTag[], Daten['heuteModus']]; if (!d.plan[d.naechste].length) d.naechste = belegt(d.plan)[0] ?? 'A' }, true)
+  /** Neuer Plan, gleiche Wochentage: Die Einheiten verteilen sich neu auf die gewohnten Tage. */
+  private tageNeu = (d: Daten): void => { if (d.tage.some(Boolean)) d.tage = verteileReihum(belegt(d.plan), d.profil.days, d.tage, d.cardioPlan) }
   planTu = (f: (d: Daten) => void): void => {
-    const alt = JSON.stringify([this.d.plan, this.d.planTitel])
-    this.tu(d => { f(d); if (!d.plan[d.naechste].length && !planLeer(d)) d.naechste = danach(d.plan, d.naechste) }, true)
-    if (JSON.stringify([this.d.plan, this.d.planTitel]) === alt) return
+    const alt = this.stand()
+    this.tu(d => { f(d); saubereTage(d); if (!d.plan[d.naechste].length && !planLeer(d)) d.naechste = danach(d.plan, d.naechste) }, true)
+    if (this.stand() === alt) return
     this.tu(d => { d.planHand = true }, true); this.set({ pz: [...this.state.pz, alt].slice(-30) })
   }
-  planZurueck = (): void => { const l = this.state.pz, x = l[l.length - 1]; if (!x) return; this.tu(d => { [d.plan, d.planTitel] = JSON.parse(x) as [Daten['plan'], Daten['planTitel']]; if (!d.plan[d.naechste].length) d.naechste = belegt(d.plan)[0] }, true); this.set({ pz: l.slice(0, -1), unit: null }) }
+  planZurueck = (): void => { const l = this.state.pz, x = l[l.length - 1]; if (!x) return; this.standSetzen(x); this.set({ pz: l.slice(0, -1), unit: null }) }
   /** Bevor ein ganzer Plan ersetzt wird: den alten behalten. */
-  private merkePlan = (d: Daten): void => { if (!planLeer(d)) d.planAlt = { plan: d.plan, planTitel: d.planTitel, planVon: d.planVon, planGrund: d.planGrund, planHand: d.planHand }; d.planHand = false }
+  private merkePlan = (d: Daten): void => { if (!planLeer(d)) d.planAlt = { plan: d.plan, planTitel: d.planTitel, planVon: d.planVon, planGrund: d.planGrund, planHand: d.planHand, tage: d.tage, cardioPlan: d.cardioPlan }; d.planHand = false }
   planVorher = (): void => {
     if (!this.d.planAlt) return
-    this.tu(d => { const a = d.planAlt!; d.planAlt = { plan: d.plan, planTitel: d.planTitel, planVon: d.planVon, planGrund: d.planGrund, planHand: d.planHand }; Object.assign(d, a); if (!d.plan[d.naechste].length) d.naechste = danach(d.plan, d.naechste) }, true)
+    this.tu(d => { const a = d.planAlt!; d.planAlt = { plan: d.plan, planTitel: d.planTitel, planVon: d.planVon, planGrund: d.planGrund, planHand: d.planHand, tage: d.tage, cardioPlan: d.cardioPlan }; Object.assign(d, { tage: [], cardioPlan: [], ...a }); if (!d.plan[d.naechste].length) d.naechste = danach(d.plan, d.naechste) }, true)
     this.set({ pz: [], unit: null }); this.say('Dein voriger Plan gilt wieder')
   }
   /* Plan mitbringen */
@@ -337,9 +359,8 @@ export class App extends Component<{ jetzt?: () => number }, U> {
   }
   planUebernehmen = (): void => {
     const f = this.state.pi; if (!f) return
-    const { plan, titel, gear } = alsPlan(f, this.d.profil); if (planLeer({ plan })) return this.say('Wähle mindestens eine Einheit mit Übungen')
-    this.tu(d => { this.merkePlan(d); d.plan = plan; d.planTitel = titel; d.planVon = 'hand'; d.planGrund = ''; d.vorschlag = d.vorschlag?.typ === 'kalorien' ? d.vorschlag : null; d.naechste = belegt(plan)[0]; d.heuteModus = null; for (const g of gear) d.profil.gear[g] = true }, true)
-    this.geh('plan', { kind: 0, pv: 0, pe: false, unit: null, pi: null, pz: [], planF: '' }); this.say(gear.length ? 'Dein Plan steht. Die nötigen Geräte habe ich ergänzt.' : 'Dein Plan steht')
+    const x = alsAktion(f, this.d.profil); if (planLeer(x)) return this.say('Wähle mindestens eine Einheit mit Übungen')
+    if (this.ausfuehren(x, true)) this.geh('plan', { kind: 0, pv: 0, pe: false, unit: null, pi: null, planF: '' })
   }
   /** Regeln zuerst, dann das Urteil des Coachs. fremd: ein Plan aus der Vorschau, der noch nicht gilt. */
   planBewerten = async (fremd?: PlanFund): Promise<void> => {
@@ -351,7 +372,7 @@ export class App extends Component<{ jetzt?: () => number }, U> {
     const fest = [...u.gut, ...u.offen].join(' ')
     this.schreib({ me: false, t: fest, tag: 'Nach den Regeln der App, 6 bis 20 Sätze pro Muskel und Woche' })
     if (this.kiDa()) try {
-      const r = await fragCoach(this.umfeld, 'Bewerte den Trainingsplan in DATEN: Was passt zu meinem Ziel, was fehlt, was würdest du als Erstes ändern?', [], false, { plan: fremd ? Object.fromEntries(belegt(plan).map(e => [e, plan[e].map(x => ({ id: x.id, name: this.name(x.id), ausfuehrung: variante(x.id, x.v)?.n, saetze: x.s, wdh: x.lo + ' bis ' + x.hi }))])) : undefined, pruefung: u, nochNichtUebernommen: !!fremd })
+      const r = await fragCoach(this.umfeld, 'Bewerte den Trainingsplan in DATEN: Was passt zu meinem Ziel, was fehlt, was würdest du als Erstes ändern?', [], false, { plan: fremd ? Object.fromEntries(belegt(plan).map(e => [e, plan[e].map(x => ({ id: x.id, name: this.name(x.id), ausfuehrung: variante(x.id, x.v)?.n, saetze: x.s, wdh: wdhT(x, ' bis ') }))])) : undefined, pruefung: u, nochNichtUebernommen: !!fremd })
       this.schreib({ me: false, t: r.text, src: r.src, tag: r.tag, akt: fremd ? null : r.akt })
     } catch (e) { this.schreib({ me: false, t: fehlertext(e), tag: '' }) }
     this.belegt = false; this.set({ denkt: false })
@@ -364,12 +385,12 @@ export class App extends Component<{ jetzt?: () => number }, U> {
     this.set({ unit: null, pz: [] })
     if (wie === 'vorlage') return this.planVorlage()
     if (wie === 'ki') { const da = !planLeer(this.d); if (da) this.geh('coach', { ct: 0 }); else this.set({ sheet: null }); void this.planBauen(da); return }
-    this.tu(d => { this.merkePlan(d); d.plan = leererPlan(); d.planTitel = titelVon(d.profil); d.planVon = 'hand'; d.planGrund = ''; d.naechste = 'A' }, true)
+    this.tu(d => { this.merkePlan(d); d.plan = leererPlan(); d.planTitel = titelVon(d.profil); d.planVon = 'hand'; d.planGrund = ''; d.naechste = 'A'; d.tage = [] }, true)
     this.geh('plan', { kind: 0, pv: 0, pe: true })
   }
   splitFragen = (n: number, tage: number): void => { const e = empfehlung({ days: tage, exp: this.d.profil.exp }).n; this.geh('coach', { ct: 0 }); void this.frag(`Ich trainiere ${tage} Tage pro Woche. ${n === e ? `Warum rätst du mir zu ${SPLITS[e - 1].t}?` : `Ist ${SPLITS[n - 1].t} besser für mich als ${SPLITS[e - 1].t}?`}`, []) }
   einheitDazu = (): void => { const n = EINHEITEN.find(e => !this.d.plan[e].length && !this.d.planTitel[e]); if (!n) return; this.planTu(d => { d.planTitel[n] = 'Eigene Einheit' }); this.set({ unit: n }) }
-  einheitWeg = (e: EinheitName): void => { this.planTu(d => { const l = EINHEITEN.filter(x => x !== e), p = leererPlan(), t: Daten['planTitel'] = {}; l.forEach((x, i) => { p[EINHEITEN[i]] = d.plan[x]; if (d.planTitel[x]) t[EINHEITEN[i]] = d.planTitel[x] }); if (d.naechste > e) d.naechste = EINHEITEN[EINHEITEN.indexOf(d.naechste) - 1]; d.plan = p; d.planTitel = t }); this.set({ unit: null }) }
+  einheitWeg = (e: EinheitName): void => { this.planTu(d => { const l = EINHEITEN.filter(x => x !== e), p = leererPlan(), t: Daten['planTitel'] = {}; l.forEach((x, i) => { p[EINHEITEN[i]] = d.plan[x]; if (d.planTitel[x]) t[EINHEITEN[i]] = d.planTitel[x] }); if (d.naechste > e) d.naechste = EINHEITEN[EINHEITEN.indexOf(d.naechste) - 1]; d.tage = d.tage.map(x => x && x !== e ? EINHEITEN[l.indexOf(x)] : ''); d.plan = p; d.planTitel = t }); this.set({ unit: null }) }
   uebungDazu = (e: EinheitName, id: string): void => {
     const x = neuerSlot(UE[id], this.d.profil)
     this.planTu(d => { if (planLeer(d)) { d.planVon = 'hand'; d.planGrund = ''; if (!Object.keys(d.planTitel).length) d.planTitel = titelVon(d.profil) } d.plan[e] = [...d.plan[e], x] })
@@ -405,8 +426,16 @@ export class App extends Component<{ jetzt?: () => number }, U> {
     switch (a.typ) {
       case 'tausch': return `${this.name(a.neu)}${a.v ? ` (${variante(a.neu, a.v)?.n})` : ''} statt ${this.name(a.alt)} in Einheit ${a.einheit}`
       case 'saetze': return `${this.name(a.id)}: ${a.s} Sätze in Einheit ${a.einheit}`
-      case 'wdh': return `${this.name(a.id)}: ${a.lo} bis ${a.hi} Wiederholungen in Einheit ${a.einheit}`
+      case 'wdh': return `${this.name(a.id)}: ${a.lo === a.hi ? a.lo : a.lo + ' bis ' + a.hi} ${UE[a.id]?.sek ? 'Sekunden' : 'Wiederholungen'} in Einheit ${a.einheit}`
       case 'ausfuehrung': return `${this.name(a.id)}: ${variante(a.id, a.v)?.n} in Einheit ${a.einheit}`
+      case 'dazu': return `${this.name(a.id)} dazu, ${a.s} × ${wdhT(a)}, in Einheit ${a.einheit}`
+      case 'weg': return `${this.name(a.id)} raus aus Einheit ${a.einheit}`
+      case 'platz': return `${this.name(a.id)} auf Platz ${a.platz} in Einheit ${a.einheit}`
+      case 'tag': return `Einheit ${a.einheit} ${a.tag < 0 ? 'ohne festen Tag' : 'am ' + TAGE[a.tag]}`
+      case 'cardio': return a.c.hi ? `Cardio am ${TAGE[a.c.t]}: ${cardioText(a.c)}` : `Kein Cardio mehr am ${TAGE[a.c.t]}`
+      case 'planen': return 'Neuen Plan vom Coach bauen lassen'
+      case 'zeig': return ZIEL[a.ziel] + ' öffnen'
+      case 'paket': return a.l.map(this.aktTitel).join('. ')
       case 'kurz': return 'Heute die Kurzversion'
       case 'reise': return 'Heute die Reiseversion'
       case 'kalorien': return `Kalorienziel ${a.delta > 0 ? '+' : '−'}${Math.abs(a.delta)} kcal`
@@ -414,33 +443,44 @@ export class App extends Component<{ jetzt?: () => number }, U> {
       case 'plan': return belegt(a.plan).map(e => `${e}: ${a.plan[e].map(x => this.name(x.id)).join(', ')}`).join('. ')
     }
   }
-  ausfuehren = (a: Aktion): boolean => {
+  /** auftrag: Die Person will genau das, getippt oder gesagt. Dann hält nur noch Schmerz, Sperre oder Unsinn auf. */
+  ausfuehren = (a: Aktion, auftrag = false, leise = false): boolean => {
     if (a.typ === 'rezepte') { this.geh('food', { sheet: 'recipes', rec: null, rt: 1, tag: this.heute() }); return true }
-    if (a.typ !== 'plan') { const u = pruefeAktion(a, this.d, this.jahr()); if (!u.ok) { this.say(u.warum); return false } }
-    else { const ok = new Set(geeignet(this.d.profil, this.d.off).map(u => u.id)); if (this.ziele().lock || EINHEITEN.some(e => a.plan[e].some(x => !ok.has(x.id)))) { this.say('Der Vorschlag passt nicht mehr zu deinen Angaben'); return false } }
-    const h = this.heute()
+    const u = pruefeAktion(a, this.d, this.jahr(), auftrag); if (!u.ok) { if (!leise) this.say(u.warum); return false }
+    if (a.typ === 'zeig') { this.zeig(a.ziel); return true }
+    if (a.typ === 'planen') { this.geh('coach', { ct: 0 }); void this.planBauen(!planLeer(this.d)); return true }
+    const h = this.heute(), alt = this.stand()
     this.tu(d => {
-      if (a.typ === 'tausch') { const u = UE[a.neu], [lo, hi] = wdh(u.art, d.profil.goal); d.plan[a.einheit] = d.plan[a.einheit].map(x => x.id === a.alt ? { id: a.neu, s: x.s, lo, hi, art: u.art, v: a.v ?? 0 } : x) }
-      if (a.typ === 'saetze') d.plan[a.einheit] = d.plan[a.einheit].map(x => x.id === a.id ? { ...x, s: a.s } : x)
-      if (a.typ === 'wdh') d.plan[a.einheit] = d.plan[a.einheit].map(x => x.id === a.id ? { ...x, lo: a.lo, hi: a.hi } : x)
-      if (a.typ === 'ausfuehrung') d.plan[a.einheit] = d.plan[a.einheit].map(x => x.id === a.id ? { ...x, v: a.v, g: a.grund || undefined } : x)
-      if (a.typ === 'kurz' || a.typ === 'reise') d.heuteModus = { d: h, m: a.typ }
-      if (a.typ === 'kalorien') { d.kadj += a.delta; d.kadjAm = h }
-      if (a.typ === 'tausch') d.tauschAm = h
-      if (a.typ === 'plan') { if (d.profil.start && abstand(d.profil.start, h) >= d.profil.wks * 7) { d.bloecke++; d.profil.start = h; d.profil.startKg = aktuell(d) } this.merkePlan(d); d.plan = a.plan; d.planTitel = a.titel ?? titelVon(d.profil); if (!d.plan[d.naechste].length) d.naechste = 'A'; d.kiPlanAm = h; d.planVon = 'ki'; d.planGrund = a.grund }
+      if (a.typ !== 'plan') return wende(d, a, h)
+      if (d.profil.start && abstand(d.profil.start, h) >= d.profil.wks * 7) { d.bloecke++; d.profil.start = h; d.profil.startKg = aktuell(d) }
+      this.merkePlan(d); d.plan = a.plan; d.planTitel = a.titel ?? titelVon(d.profil); d.naechste = belegt(a.plan)[0] ?? 'A'; d.kiPlanAm = h; d.planVon = a.hand ? 'hand' : 'ki'; d.planGrund = a.grund; d.heuteModus = null
+      if (d.vorschlag && d.vorschlag.typ !== 'kalorien') d.vorschlag = null
+      if (a.eigen?.length) { d.eigeneUeb = [...d.eigeneUeb.filter(x => !a.eigen!.some(y => y.id === x.id)), ...a.eigen]; stelleBereit(d.eigeneUeb) }
+      for (const m of d.chat) if (m.akt?.typ === 'plan') m.akt = null // Vorschläge im Chat sind damit erledigt oder überholt
+      for (const g of a.gear ?? []) d.profil.gear[g] = true
+      if (a.hand) { d.tage = a.tage ?? []; d.cardioPlan = a.cardio ?? []; d.profil.days = Math.max(2, Math.min(6, d.tage.filter(Boolean).length || d.profil.days)) } else this.tageNeu(d)
     }, true)
-    this.say(a.typ === 'plan' ? 'Dein neuer Plan steht' : a.typ === 'kurz' || a.typ === 'reise' ? 'Für heute eingestellt' : 'Übernommen'); return true
+    this.set({ ...(a.typ === 'plan' ? { unit: null, tw: null } : {}), ...(this.stand() !== alt ? { pz: a.typ === 'plan' ? [] : [...this.state.pz, alt].slice(-30) } : {}) })
+    if (auftrag && a.typ !== 'plan' && a.typ !== 'kurz' && a.typ !== 'reise' && a.typ !== 'kalorien') this.tu(d => { d.planHand = true }, true)
+    if (!leise) this.say(a.typ === 'plan' ? a.gear?.length ? 'Dein Plan steht. Die nötigen Geräte habe ich ergänzt.' : a.hand ? 'Dein Plan steht' : 'Dein neuer Plan steht' : a.typ === 'kurz' || a.typ === 'reise' ? 'Für heute eingestellt' : 'Übernommen'); return true
+  }
+  /** Bereich der App öffnen, wenn jemand den Coach fragt, wo etwas ist. */
+  zeig = (z: Ziel): void => {
+    const h = this.heute(), essen = { tag: h, meal: this.mahlzeit(), rec: null, addTo: null, edit: -1 }
+    if (z === 'training') this.geh('plan'); else if (z === 'woche') this.geh('plan', { sheet: 'woche' }); else if (z === 'cardio') this.geh('plan', { kind: 1 }); else if (z === 'muskeln') this.geh('plan', { kind: 0, pv: 1 }); else if (z === 'split') this.geh('plan', { sheet: 'split', sp: null, sd: null })
+    else if (z === 'essen') this.geh('food', essen); else if (z === 'scannen') this.geh('food', { ...essen, sheet: 'scan' }); else if (z === 'tellerfoto') this.geh('food', { ...essen, sheet: 'photo', bild: '', foto: null, fotoIt: [], fotoL: '' }); else if (z === 'rezepte') this.geh('food', { ...essen, sheet: 'recipes', rt: 1 })
+    else if (z === 'gewicht') { this.geh('today'); this.gewichtAuf() } else if (z === 'wochencheck') this.geh('coach', { ct: 1 }); else if (z === 'erfolge') this.geh('stats', { sub: 0 }); else if (z === 'einstellungen') this.geh('settings'); else { this.geh('plan'); this.planHolen() }
   }
 
   /* ---------- Cardio ---------- */
   laufZeit = (): number => { const l = this.d.lauf; return l ? Math.max(0, Math.floor(((l.seit || this.jetzt()) - l.start - l.pause) / 1000)) : 0 }
-  laufStart = (): void => { if (this.ziele().lock) return; if (this.d.lauf) return this.geh('run'); const s = this.state; this.tu(d => { d.lauf = { dev: d.einst.dev, sty: s.sty, min: s.cmin, start: this.jetzt(), pause: 0, seit: 0 } }, true); this.wach(true); this.geh('run') }
+  laufStart = (plan?: CardioTag): void => { if (this.ziele().lock) return; if (this.d.lauf) return this.geh('run'); const s = this.state; this.tu(d => { d.lauf = plan ? { dev: plan.dev, sty: 1, min: plan.auf + plan.lo + plan.ab, plan: { ...plan }, start: this.jetzt(), pause: 0, seit: 0 } : { dev: d.einst.dev, sty: s.sty, min: s.cmin, start: this.jetzt(), pause: 0, seit: 0 } }, true); this.wach(true); this.geh('run') }
   laufEnde = (r: string): void => {
     const l = this.d.lauf
     if (!l) return
     const m = Math.round(Math.min(this.laufZeit(), 6 * 3600) / 60), d1 = tag(l.start)
     this.tu(d => { if (m > 0) d.cardio.push({ d: d1, at: l.start, dev: DEV[l.dev], m, r }); d.lauf = null }, true); this.wach(false)
-    if (m > 0) { this.geh('stats', { sub: 2 }); this.say(m + ' min gespeichert') } else { this.geh('plan', { kind: 1 }); this.say('Unter einer Minute, nicht gespeichert') }
+    if (m > 0) { this.geh('stats', { sub: 2 }); this.say(m + ' min gespeichert') } else { this.geh('today'); this.say('Unter einer Minute, nicht gespeichert') }
   }
 
   /* ---------- Gewicht, Waage, Uhr ---------- */
@@ -578,23 +618,56 @@ export class App extends Component<{ jetzt?: () => number }, U> {
 
   /* ---------- Coach ---------- */
   private schreib = (m: Omit<Nachricht, 'at'>): void => this.tu(d => { d.chat = [...d.chat, { ...m, at: this.jetzt() }].slice(-200) }, true)
-  /** Eine Frage, eine geprüfte Antwort. Feste Sicherheitstexte zuerst, dann KI, sonst Regeln. */
-  antworte = async (q: string, bilder: string[] = [], kurz = false): Promise<{ t: string; src?: string; tag?: string; akt?: Aktion | null }> => {
+  /** Eine Frage, eine geprüfte Antwort. Feste Sicherheitstexte zuerst, dann was die App selbst kann, dann KI, sonst Regeln. */
+  antworte = async (q: string, bilder: string[] = [], kurz = false): Promise<Reaktion> => {
     const fest = sicherheit(q)
     if (fest) return { t: fest.text, tag: 'Fester Sicherheitshinweis' }
-    const h = this.heute(), j = this.jahr()
-    if (!this.state.keys.or) return regelantwort(q, this.d, h, j) ?? { t: 'Darauf kann ich ohne KI nicht antworten. Trag unter Profil, KI deinen OpenRouter-Schlüssel ein, dann reden wir richtig. Plan, Training und Essen laufen auch so.', tag: '' }
+    const h = this.heute(), j = this.jahr(), wartet = this.d.chat.slice(-3).findLast(m => !m.me)
+    if (!bilder.length && wartet?.akt && JA.test(q.trim())) { const x = wartet.akt; if (x.typ === 'zeig' || x.typ === 'rezepte' || x.typ === 'planen') { this.tu(() => { wartet.akt = null }, true); window.setTimeout(() => this.ausfuehren(x, true), kurz ? 1500 : 300); return { t: 'Mache ich.', tag: '' } } const r = this.erledige(x, 'Erledigt.', ''); if (r.erl) this.tu(() => { wartet.akt = null }, true); return r }
+    // Ein ganzer eingefügter Plan braucht keine KI: lesen, zeigen, ein Tipp genügt
+    const plan = !bilder.length && q.split('\n').length >= 4 && !this.ziele().lock ? ausText(q, this.d.profil) : null
+    if (plan && plan.e.reduce((n, e) => n + e.l.filter(x => x.id).length, 0) >= 4 && !/bewert|meinung|hältst du|findest du|verbesser|\?/i.test(q)) return { t: 'Ich habe deinen Plan gelesen. Schau kurz drüber und übernimm ihn mit einem Tipp.', tag: 'Von der App gelesen, ohne KI', akt: alsAktion(plan, this.d.profil) }
+    if (!this.state.keys.or) return regelantwort(q, this.d, h, j) ?? { t: 'Darauf kann ich ohne KI nicht antworten. Trag unter Einstellungen, KI deinen OpenRouter-Schlüssel ein, dann reden wir richtig. Plan, Training und Essen laufen auch so.', tag: '' }
     try {
-      const r = await fragCoach(this.umfeld, q, bilder, kurz)
+      const r = await fragCoach(this.umfeld, q, bilder, kurz, undefined, this.seite)
       if (r.merken.length) this.tu(d => { for (const t of r.merken) if (!d.akte.some(m => m.t === t)) d.akte = [{ t, at: this.jetzt() }, ...d.akte].slice(0, 40) })
+      if (r.akt && r.auftrag && klein(r.akt) && !(r.akt.typ === 'zeig' && kurz)) {
+        if (r.akt.typ === 'zeig') { const x = r.akt; window.setTimeout(() => this.ausfuehren(x, true), 900); return { t: r.text, src: r.src, tag: r.tag } }
+        return { ...this.erledige(r.akt, r.text, r.tag), src: r.src }
+      }
       return { t: r.text, src: r.src, tag: r.tag, akt: r.akt }
     } catch (e) { const r = bilder.length ? null : regelantwort(q, this.d, h, j), f = fehlertext(e); return r ? { ...r, tag: `${r.tag}, ohne KI: ${f}` } : { t: f, tag: '' } }
   }
+  /** Der Coach setzt es gleich um. Stand davor und danach gehen mit, damit „Rückgängig“ genau das zurücknimmt. */
+  private erledige = (x: Aktion, t: string, tag: string): Reaktion => {
+    const vor = this.stand(), titel = this.aktTitel(x)
+    if (!this.ausfuehren(x, true, true)) return { t: 'Das passt nicht mehr zu deinem jetzigen Plan. Sag mir noch einmal, was ich ändern soll.', tag: '' }
+    const nach = this.stand()
+    this.tu(d => { for (const m of d.chat) delete m.zur }) // nur das Letzte lässt sich zurücknehmen, das hält die Daten klein
+    return { t, tag, akt: null, erl: titel, ...(x.typ === 'plan' || x.typ === 'kalorien' ? {} : { zur: { vor, nach } }) }
+  }
+  zurueckNehmen = (at: number): void => {
+    const m = this.d.chat.find(x => x.at === at && x.zur); if (!m?.zur) return
+    if (this.stand() !== m.zur.nach) { this.tu(() => { delete m.zur }); return this.say('Der Plan hat sich seitdem geändert. Rückgängig geht unter Training, Ändern.') }
+    this.standSetzen(m.zur.vor); this.tu(() => { delete m.zur; m.erl = 'Zurückgenommen: ' + m.erl }, true); this.set({ pz: this.state.pz.slice(0, -1) }); this.say('Rückgängig gemacht')
+  }
+  /** Knopf unter einer Nachricht oder im Gespräch: umsetzen und die Nachricht abhaken. */
+  annehmen = (x: Aktion): void => {
+    const m = this.d.chat.findLast(y => !y.me && JSON.stringify(y.akt) === JSON.stringify(x))
+    if (['zeig', 'rezepte', 'planen'].includes(x.typ)) { this.ausfuehren(x, true); if (m) this.tu(() => { m.akt = null }); return }
+    const r = this.erledige(x, '', ''); if (!r.erl) return this.say(r.t)
+    this.say(x.typ === 'plan' ? 'Dein Plan steht' : 'Übernommen'); if (m) this.tu(() => { m.akt = null; m.erl = r.erl; m.zur = r.zur }, true)
+  }
+  anpassen = (x: Extract<Aktion, { typ: 'plan' }>): void => this.set({ sheet: 'planimp', pi: alsFund(x), piF: '', auf: '' })
+  private seite = '' // was die Person sah, als sie die Coach-Leiste benutzt hat
   private belegt = false
   frag = async (q0: string, bilder: string[] = this.state.anh): Promise<void> => {
-    const q = q0.trim().slice(0, 1200) || (bilder.length ? 'Schau dir das bitte an. Was fällt dir auf?' : '')
+    const q = q0.trim().slice(0, MAX_FRAGE) || (bilder.length ? 'Schau dir das bitte an. Ist es ein Trainingsplan, trag ihn für mich ein.' : '')
     if (this.belegt || this.state.denkt || !q) return
+    document.querySelector<HTMLElement>('[data-frage]')?.blur()
     this.belegt = true // sofort, nicht erst nach dem Neuzeichnen: sonst zahlt ein Doppeltipp doppelt
+    const s = this.state; this.seite = { today: 'Heute', plan: `Training, Einheit ${s.unit ?? dran(this.d, this.heute())}`, food: 'Essen', stats: 'Erfolge' }[s.screen as string] ?? ''
+    if (s.screen !== 'coach' || s.ct) this.geh('coach', { ct: 0 })
     this.schreib({ me: true, t: q, ...(bilder.length ? { bilder: bilder.length } : {}) }); this.set({ draft: '', anh: [], denkt: true })
     const a = await this.antworte(q, bilder); this.belegt = false; this.schreib({ me: false, ...a }); this.set({ denkt: false })
   }
@@ -670,7 +743,7 @@ export class App extends Component<{ jetzt?: () => number }, U> {
   private offenT = 0 // Aufnahmen, die noch übersetzt werden
   private wartet = 0
   private runde = 0
-  private bereitA: { t: string; akt?: Aktion | null; src?: string; tag?: string } | null = null
+  private bereitA: Reaktion | null = null
   anrufen = async (): Promise<void> => {
     if (this.state.live) return this.auflegen('Bis zum nächsten Mal.')
     if (!this.state.keys.el) return this.set({ ta: 'Zum Sprechen braucht die App deinen ElevenLabs-Schlüssel. Du gibst ihn unter Profil, KI, Sprechen ein. Tippen kannst du unten trotzdem.' })
@@ -707,15 +780,15 @@ export class App extends Component<{ jetzt?: () => number }, U> {
   /** Der Coach soll aufhören zu reden. */
   genug = (): void => { this.tonAus(); this.hoerer?.leise(false); this.set({ tk: 'idle' }) }
   private denke = async (nr: number, bilder: string[] = []): Promise<void> => {
-    const r = ++this.runde, q = this.gesagt.slice(0, 1200); this.set({ tk: 'think' })
+    const r = ++this.runde, q = this.gesagt.slice(0, 6000); this.set({ tk: 'think' })
     const a = await this.antworte(q, bilder, true)
     if (nr !== this.lauf) return
     if (r !== this.runde) return // inzwischen kam noch etwas dazu, die nächste Runde antwortet auf alles
-    if (this.redet || this.offenT) { this.bereitA = a; return }
+    if ((this.redet || this.offenT) && !a.erl) { this.bereitA = a; return }
     await this.antwortZeigen(a, nr)
   }
-  private antwortZeigen = async (a: { t: string; akt?: Aktion | null; src?: string; tag?: string }, nr: number): Promise<void> => {
-    this.schreib({ me: true, t: this.gesagt.slice(0, 1200) }); this.schreib({ me: false, ...a }); this.gesagt = ''
+  private antwortZeigen = async (a: Reaktion, nr: number): Promise<void> => {
+    this.schreib({ me: true, t: this.gesagt.slice(0, 6000) }); this.schreib({ me: false, ...a }); this.gesagt = ''
     const r = this.runde
     this.set({ ta: a.t, act: a.akt ?? null, tk: 'talk' })
     if (this.state.sound && this.state.keys.el) await this.spreche(a.t, nr)
@@ -762,7 +835,7 @@ export class App extends Component<{ jetzt?: () => number }, U> {
   importiere = (v: Vorschau): void => {
     const h = this.heute(), vor0 = !this.d.gewicht.some(g => g.src === 'import')
     this.tu(d => {
-      d.workouts = [...d.workouts, ...v.workouts.filter(w => w.d <= h)].sort((a, b) => a.start - b.start); d.cardio.push(...v.cardio.filter(c => c.d <= h)); d.gewicht = [...d.gewicht, ...v.gewicht.filter(g => g.d <= h)].sort((a, b) => a.at - b.at); d.eigeneUeb = [...d.eigeneUeb.filter(x => !v.eigene.some(y => y.id === x.id)), ...v.eigene]
+      d.workouts = [...d.workouts, ...v.workouts.filter(w => w.d <= h)].sort((a, b) => a.start - b.start); d.cardio.push(...v.cardio.filter(c => c.d <= h)); d.gewicht = [...d.gewicht, ...v.gewicht.filter(g => g.d <= h)].sort((a, b) => a.at - b.at); d.eigeneUeb = [...d.eigeneUeb.filter(x => !v.eigene.some(y => y.id === x.id)), ...v.eigene]; stelleBereit(d.eigeneUeb)
       if (vor0 && v.gewicht.length && !d.profil.fertig) d.profil.kg = Math.round(aktuell(d) * 10) / 10
     }, true)
     this.set({ sheet: null, vor: null }); this.say(v.neu ? (v.neu === 1 ? '1 neuer Eintrag' : v.neu + ' neue Einträge') + ' übernommen' : 'Alles war schon da')

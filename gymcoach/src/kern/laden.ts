@@ -1,6 +1,7 @@
 /* Gespeichertes Dokument lesen: fehlende Felder ergänzen, Fremdes verwerfen, nie abstürzen. */
 import { NAMEN, leererPlan } from './split.ts'
-import { leereDaten, type Daten } from './typen.ts'
+import { stelleBereit } from './eigene.ts'
+import { leereDaten, type CardioTag, type Daten } from './typen.ts'
 const obj = (x: unknown): x is Record<string, unknown> => !!x && typeof x === 'object' && !Array.isArray(x)
 function mische(soll: unknown, ist: unknown): unknown {
   if (Array.isArray(soll)) return Array.isArray(ist) ? ist : soll
@@ -31,6 +32,12 @@ export function pruefeDaten(t: string): Daten | null {
   if (!Array.isArray(d.check.wk) || d.check.wk.length !== 9) d.check.wk = Array(9).fill(null)
   d.plan = voll(d.plan)
   if (!obj(x.planTitel)) d.planTitel = Object.fromEntries(NAMEN.filter(k => d.plan[k].length).map(k => [k, 'Ganzkörper'])) // so waren alle Pläne bis 1.4
+  // Feste Tage und Cardio-Plan gibt es seit 1.6
+  const tage = (l: unknown): Daten['tage'] => Array.isArray(l) && l.length === 7 && l.some(Boolean) ? l.map(e => NAMEN.includes(e) ? e : '') : []
+  const cardio = (l: unknown): CardioTag[] => (zeile(Array.isArray(l) ? l : [], 't', 'dev', 'lo', 'hi') as unknown as CardioTag[]).filter(c => c.t >= 0 && c.t < 7 && c.hi > 0)
+  d.tage = tage(d.tage); d.cardioPlan = cardio(d.cardioPlan)
+  if (d.planAlt) { d.planAlt.tage = tage(d.planAlt.tage); d.planAlt.cardioPlan = cardio(d.planAlt.cardioPlan) }
+  d.eigeneUeb = zeile(d.eigeneUeb, 'id', 'n') as unknown as Daten['eigeneUeb']; stelleBereit(d.eigeneUeb)
   if (d.laufend && (!Array.isArray(d.laufend.plan) || !Array.isArray(d.laufend.sets) || d.laufend.plan.length !== d.laufend.sets.length)) d.laufend = null
   return d
 }

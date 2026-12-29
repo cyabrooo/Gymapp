@@ -86,7 +86,7 @@ export function ShEx({ v }: { v: V }) {
         <span style={{ ...S.num, fontSize: 26, width: 40, textAlign: 'center' }}>{v.eS}</span>
         <button style={{ ...S.step }} aria-label="mehr Sätze" onClick={v.ePlus}><Ic n="plus" /></button>
       </div>
-      <div>Wiederholungen</div>
+      <div>{v.eWdhT}</div>
       <div style={{ ...S.wrap }}>{v.eWdh.map((q: V, i: number) => <button key={i} onClick={q.tap} aria-pressed={q.on} style={{ ...S.chip, fontSize: 15, padding: '0 12px', background: q.bg, color: q.fg }}>{q.t}</button>)}</div>
       <div style={{ ...S.muted, fontSize: 14 }}>{v.ePos}. Die ersten drei Übungen bilden die Kurzversion.</div>
       <div style={{ display: 'flex', gap: 8 }}>

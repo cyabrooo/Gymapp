@@ -11,7 +11,7 @@ export function IsRun({ v }: { v: V }) {
     <div style={{ flex: 1, padding: 20, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 10, textAlign: 'center' }}>
       <div style={{ fontSize: 22, fontWeight: 600, color: v.acc }}>{v.runPhase}</div>
       <div style={{ ...S.num, fontSize: 104, lineHeight: 1 }}>{v.runTime}</div>
-      <div style={{ ...S.muted }}>{'von '}{v.cMin}{' min'}</div>
+      <div style={{ ...S.muted }}>{'von '}{v.cMin}{' min'}{v.runSt ? ', ' + v.runSt : ''}</div>
       <div style={{ width: '100%', display: 'flex', gap: 2, margin: '18px 0' }}>
         {v.runSegs.map((p: V, i: number) => <span key={i} style={{ flex: p.m, height: 12, borderRadius: 4, background: '#2B302B', overflow: 'hidden' }}>
           <span style={{ display: 'block', height: 12, width: p.w, background: v.acc }} />

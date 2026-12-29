@@ -16,6 +16,8 @@ import { IsTalk } from './ansichten/Gespraech.tsx'
 import { ShSources, ShImport, ShFigs, ShEx } from './ansichten/BlattTraining.tsx'
 import { ShPlanimp, ShSplit, ShWahl } from './ansichten/BlattPlan.tsx'
 import { ShEintrag, ShSearch, ShEigen, ShRecipes, ShNewRec, ShCook, ShRecipe, ShPrep, ShScan, ShAmount, ShPhoto, ShEinkauf } from './ansichten/BlattEssen.tsx'
+import { Leiste } from './ansichten/Leiste.tsx'
+import { ShAendern, ShAnders, ShMehr, ShSchlaf, ShWoche } from './ansichten/BlattWoche.tsx'
 import { ShGewicht, ShWaage, ShAkte, ShBackup, ShFrage, ShLizenz } from './ansichten/BlattSonst.tsx'
 
 export function Rahmen({ v }: { v: V }) {
@@ -31,7 +33,8 @@ export function Rahmen({ v }: { v: V }) {
           {!!v.isStats && <IsStats v={v} />}
           {!!v.isSettings && <IsSettings v={v} />}
         </div>
-        <nav aria-label="Hauptmenü" style={{ display: 'grid', gridTemplateColumns: 'repeat(5,minmax(0,1fr))', background: '#121512', borderTop: '1px solid #2B302B', padding: '6px 4px calc(var(--unten) + 8px)' }}>
+        {!!v.leiste && <Leiste v={v} />}
+        <nav aria-label="Hauptmenü" style={{ display: 'grid', gridTemplateColumns: 'repeat(5,minmax(0,1fr))', background: '#121512', borderTop: v.leiste ? 0 : '1px solid #2B302B', padding: '2px 4px calc(var(--unten) + 8px)' }}>
           {v.tabs.map((t: V, i: number) => <button key={i} onClick={t.tap} aria-current={t.cur} style={{ border: 0, background: 'transparent', minHeight: 54, color: t.c, font: '500 13px Barlow,sans-serif', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 4 }}><svg width={24} height={24} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <path d={t.i} />
             </svg>{t.t}</button>)}
@@ -53,6 +56,11 @@ export function Rahmen({ v }: { v: V }) {
             {!!v.shImport && <ShImport v={v} />}
             {!!v.shFigs && <ShFigs v={v} />}
             {!!v.shEx && <ShEx v={v} />}
+            {!!v.shAendern && <ShAendern v={v} />}
+            {!!v.shWoche && <ShWoche v={v} />}
+            {!!v.shAnders && <ShAnders v={v} />}
+            {!!v.shMehr && <ShMehr v={v} />}
+            {!!v.shSchlaf && <ShSchlaf v={v} />}
             {!!v.shWahl && <ShWahl v={v} />}
             {!!v.shSplit && <ShSplit v={v} />}
             {!!v.shPlanimp && <ShPlanimp v={v} />}
@@ -76,6 +84,6 @@ export function Rahmen({ v }: { v: V }) {
             {!!v.shLizenz && <ShLizenz v={v} />}
           </div>
         </div>}
-    {!!v.toast && <div role="status" style={{ position: 'absolute', left: 16, right: 16, ...(v.toastOben ? { top: 'calc(var(--oben, 0px) + 12px)' } : { bottom: 'calc(var(--unten) + 84px)' }), pointerEvents: 'none', zIndex: 5, background: '#F3F5F0', color: '#10140A', borderRadius: 14, padding: '14px 16px', fontWeight: 500 }}>{v.toast}</div>}
+    {!!v.toast && <div role="status" style={{ position: 'absolute', left: 16, right: 16, ...(v.toastOben ? { top: 'calc(var(--oben, 0px) + 12px)' } : { bottom: 'calc(var(--unten) + 140px)' }), pointerEvents: 'none', zIndex: 5, background: '#F3F5F0', color: '#10140A', borderRadius: 14, padding: '14px 16px', fontWeight: 500 }}>{v.toast}</div>}
   </div>
 }

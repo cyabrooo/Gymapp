@@ -183,7 +183,67 @@ export const AUSF: Record<string, Variante[]> = {
   '0402': [V('Untergriff, einarmig oder beidarmig', 'Griff: Untergriff, Handgelenk gerade | Einstellung: Achsel am oberen Rand des Polsters | Bewegung: Hochziehen, etwa 3 Sekunden ablassen | Achte auf: Unten bleibt der Ellenbogen leicht gebeugt')],
   '0594': [V('Hüftbreit', 'Stand: Fußballen auf der Kante, Polster knapp über den Knien | Bewegung: Unten zwei Sekunden dehnen, oben eine Sekunde halten | Achte auf: Nicht wippen')],
   '9819': [V('Knie zur Brust', 'Griff: Obergriff, schulterbreit | Bewegung: Knie zur Brust ziehen, bis das Becken einrollt, langsam ablassen | Achte auf: Kein Schwung aus der Schulter')],
-  '0598': [V('Aufrecht sitzend', 'Einstellung: Polster innen an den Knien, Rücken an der Lehne | Bewegung: Zusammenführen, eine Sekunde halten, etwa 3 Sekunden öffnen | Achte auf: Nur so weit öffnen, wie es ohne Ziehen geht')]
+  '0598': [V('Aufrecht sitzend', 'Einstellung: Polster innen an den Knien, Rücken an der Lehne | Bewegung: Zusammenführen, eine Sekunde halten, etwa 3 Sekunden öffnen | Achte auf: Nur so weit öffnen, wie es ohne Ziehen geht')],
+  '0431': [
+    V('Mittlere Höhe, Hanteln seitlich', 'Griff: Hanteln seitlich, Handflächen zum Körper | Stand: Ganzer Fuß auf der Box, Knie etwa im rechten Winkel | Bewegung: Über die Ferse des oberen Fußes hochdrücken, in etwa 2 Sekunden wieder absenken | Achte auf: Nicht mit dem unteren Bein abstoßen, das Knie bleibt über dem Fuß'),
+    V('Ohne Gewicht', 'Stand: Ganzer Fuß auf der Box, Hände frei oder am Geländer | Bewegung: Langsam hoch, oben kurz stehen, langsam runter | Achte auf: Das Becken bleibt gerade')
+  ],
+  '5121': [
+    V('Breit, Hantel vor dem Körper', 'Griff: Eine Hantel mit beiden Händen senkrecht vor dem Körper | Stand: Deutlich breiter als schulterbreit, Zehen etwa 30 bis 45 Grad nach außen | Bewegung: Senkrecht absetzen, über die Fersen hochdrücken | Achte auf: Knie nach außen, Oberkörper bleibt aufrecht')
+  ],
+  '0549': [
+    V('Beidhändig, bis Brusthöhe', 'Griff: Beide Hände am Griff, Arme locker | Stand: Etwas breiter als schulterbreit | Bewegung: Hüfte nach hinten, dann kräftig strecken, die Kugel schwingt bis Brusthöhe | Achte auf: Kein Hochziehen mit den Armen, der Rücken bleibt gerade')
+  ],
+  '0489': [
+    V('Arme vor der Brust', 'Stand: Polster knapp unter dem Hüftknochen, Füße fixiert | Bewegung: Mit geradem Rücken absenken, hoch bis zur geraden Linie | Achte auf: Oben Gesäß anspannen, kein Hohlkreuz')
+  ],
+  '3013': [
+    V('Füße hüftbreit', 'Stand: Rückenlage, Füße hüftbreit nah am Gesäß | Bewegung: Hüfte heben, bis Schulter, Hüfte und Knie eine Linie bilden | Achte auf: Über die Fersen drücken, oben 2 Sekunden halten')
+  ],
+  '0308': [
+    V('Flache Bank', 'Griff: Handflächen zueinander, Ellenbogen leicht gebeugt | Stand: Flach auf der Bank, Füße fest am Boden | Bewegung: In weitem Bogen senken, bis die Brust gedehnt ist, wieder schließen | Achte auf: Der Winkel im Ellenbogen bleibt gleich')
+  ],
+  '0238': [
+    V('Gerade Stange, schulterbreit', 'Griff: Obergriff schulterbreit an der oberen Rolle | Stand: Hüftbreit, Oberkörper leicht vorgebeugt | Bewegung: Stange im Bogen bis zur Hüfte ziehen, langsam zurück | Achte auf: Arme bleiben fast gestreckt, kein Schwung')
+  ],
+  '0351': [
+    V('Zwei Hanteln, neutral', 'Griff: Handflächen zueinander | Stand: Flach auf der Bank, Oberarme senkrecht | Bewegung: Hanteln neben den Kopf senken, wieder strecken | Achte auf: Ellenbogen zeigen zur Decke und bleiben eng')
+  ],
+  '0406': [
+    V('Hanteln seitlich', 'Griff: Hanteln seitlich, Handflächen zum Körper | Stand: Hüftbreit, Arme gestreckt | Bewegung: Schultern gerade hoch, oben 1 Sekunde halten, langsam senken | Achte auf: Kopf bleibt gerade, Schultern nicht kreisen')
+  ],
+  '0463': [
+    V('Auf den Unterarmen', 'Stand: Ellenbogen unter den Schultern, Füße hüftbreit | Bewegung: Körper anheben und ruhig halten, weiteratmen | Achte auf: Gesäß und Bauch fest, die Hüfte sinkt nicht ab'),
+    V('Auf den Knien', 'Stand: Ellenbogen unter den Schultern, Knie am Boden | Bewegung: Gerade Linie von den Schultern bis zu den Knien halten | Achte auf: Kein Hohlkreuz, ruhig atmen')
+  ],
+  '0715': [
+    V('Beine gestreckt', 'Stand: Ellenbogen unter der Schulter, Füße übereinander | Bewegung: Hüfte heben und halten, dann die Seite wechseln | Achte auf: Die Hüfte kippt nicht nach vorn'),
+    V('Auf den Knien', 'Stand: Ellenbogen unter der Schulter, Knie gebeugt am Boden | Bewegung: Hüfte heben und halten, dann die Seite wechseln | Achte auf: Oberkörper und Oberschenkel bilden eine Linie')
+  ],
+  '0630': [
+    V('Zügiger Wechsel', 'Stand: Liegestützposition, Hände unter den Schultern | Bewegung: Knie abwechselnd zügig zur Brust ziehen | Achte auf: Die Hüfte bleibt auf Schulterhöhe')
+  ],
+  '2917': [
+    V('Hanteln seitlich', 'Griff: Schwere Hanteln seitlich, fester Griff | Stand: Aufrecht, Schultern hinten unten | Bewegung: In kleinen, ruhigen Schritten gehen | Achte auf: Der Oberkörper schwankt nicht')
+  ],
+  '0687': [
+    V('Füße am Boden', 'Stand: Sitz, Knie gebeugt, Oberkörper leicht zurückgelehnt | Bewegung: Oberkörper abwechselnd nach links und rechts drehen | Achte auf: Der Rücken bleibt lang')
+  ],
+  '0274': [
+    V('Hände an den Schläfen', 'Stand: Rückenlage, Füße aufgestellt | Bewegung: Schulterblätter vom Boden rollen, langsam zurück | Achte auf: Nicht am Kopf ziehen, der untere Rücken bleibt liegen')
+  ],
+  '1163': [
+    V('Beine fast gestreckt', 'Stand: Rückenlage, Hände neben oder unter dem Gesäß | Bewegung: Beine bis zur Senkrechten heben, langsam senken | Achte auf: Nur so tief, wie der untere Rücken am Boden bleibt')
+  ],
+  '1241': [
+    V('Arm und Gegenbein', 'Stand: Vierfüßlerstand, Hände unter den Schultern | Bewegung: Rechten Arm und linkes Bein strecken, 2 Sekunden halten, wechseln | Achte auf: Das Becken bleibt waagerecht')
+  ],
+  '1202': [
+    V('Stehend, Kabel auf Brusthöhe', 'Griff: Beide Hände am Griff vor der Brust | Stand: Seitlich zum Kabelzug, schulterbreit | Bewegung: Arme nach vorn strecken, 2 Sekunden halten, zurück | Achte auf: Hüfte und Schultern drehen nicht mit')
+  ],
+  '0857': [
+    V('Auf den Knien', 'Griff: Beide Hände fest am Roller | Stand: Knie am Boden, Bauch fest | Bewegung: Langsam nach vorn rollen, mit dem Bauch zurückziehen | Achte auf: Kein Hohlkreuz, erst kurze Wege')
+  ]
 }
 export const variante = (id: string, v?: number): Variante | undefined => AUSF[id]?.[v ?? 0] ?? AUSF[id]?.[0]
 /** Clip zur Ausführung, sonst der der Grundform. */

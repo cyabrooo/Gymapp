@@ -30,7 +30,7 @@ export interface Profil {
 }
 
 /** v: Nummer der Ausführung (kern/ausfuehrung.ts). g: warum der Coach die Übung gewählt hat. */
-export interface Slot { id: string; s: number; lo: number; hi: number; art: PausenArt; v?: number; g?: string }
+export interface Slot { id: string; s: number; lo: number; hi: number; art: PausenArt; v?: number; g?: string; sek?: boolean } // sek: lo und hi sind Sekunden, sonst sagt es die Übung
 export type PausenArt = 0 | 1 | 2 | 3 // große Bein-, große Oberkörper-, kleinere, kleine Übung
 
 export interface Satz { w: number; r: number; done?: boolean; rir?: number | null }
@@ -47,8 +47,13 @@ export interface Schritt { t: string; min: number; tip: string }
 export interface Vorrat { id: number; n: string; per: Naehr; total: number; left: number; am: string }
 
 export interface Cardio { d: string; at: number; dev: string; m: number; r: string; auf?: boolean }
+/** Geplantes Cardio an einem Wochentag, 0 Montag. Hauptteil lo bis hi Minuten, st: Steigung in Prozent. */
+export interface CardioTag { t: number; dev: number; n: string; auf: number; lo: number; hi: number; ab: number; st?: [number, number]; h?: string }
+/** Einheit je Wochentag, Montag zuerst. Leer: Die Einheiten laufen ohne feste Tage im Wechsel. */
+export type Wochentage = (EinheitName | '')[]
+export interface EigeneUebung { id: string; n: string; p?: string[]; sek?: boolean }
 export interface Gewicht { d: string; w: number; at: number; src: 'hand' | 'waage' | 'import' }
-export interface Nachricht { me: boolean; t: string; src?: string; tag?: string; at: number; akt?: Aktion | null; bilder?: number }
+export interface Nachricht { me: boolean; t: string; src?: string; tag?: string; at: number; akt?: Aktion | null; bilder?: number; erl?: string; zur?: { vor: string; nach: string } } // erl: was der Coach umgesetzt hat, zur: Planstand vor und nach dem, was der Coach geändert hat
 export interface Merkposten { t: string; at: number }
 
 /* Was die KI vorschlagen darf. Mehr gibt es nicht, und jede Aktion läuft durch kern/pruefer.ts. */
@@ -61,7 +66,17 @@ export type Aktion =
   | { typ: 'reise'; grund: string }
   | { typ: 'kalorien'; delta: number; grund: string }
   | { typ: 'rezepte'; grund: string }
-  | { typ: 'plan'; plan: Record<EinheitName, Slot[]>; titel?: PlanTitel; grund: string }
+  | { typ: 'dazu'; einheit: EinheitName; id: string; v: number; s: number; lo: number; hi: number; grund: string }
+  | { typ: 'weg'; einheit: EinheitName; id: string; grund: string }
+  | { typ: 'platz'; einheit: EinheitName; id: string; platz: number; grund: string }
+  | { typ: 'tag'; einheit: EinheitName; tag: number; grund: string } // -1: ohne festen Tag
+  | { typ: 'cardio'; c: CardioTag; grund: string } // hi 0: Cardio an diesem Tag streichen
+  | { typ: 'planen'; grund: string } // Coach baut einen neuen Plan
+  | { typ: 'zeig'; ziel: Ziel; grund: string }
+  | { typ: 'paket'; l: Aktion[]; grund: string }
+  | { typ: 'plan'; plan: Record<EinheitName, Slot[]>; titel?: PlanTitel; tage?: Wochentage; cardio?: CardioTag[]; eigen?: EigeneUebung[]; gear?: number[]; hand?: boolean; grund: string } // hand: von der Person mitgebracht
+export const ZIELE = ['training', 'woche', 'essen', 'scannen', 'tellerfoto', 'gewicht', 'wochencheck', 'rezepte', 'erfolge', 'muskeln', 'cardio', 'split', 'einstellungen', 'import'] as const
+export type Ziel = typeof ZIELE[number]
 
 export interface Anpassung { at: number; t: string; id?: string; altW?: number; neuW?: number; gesehen?: boolean; zurueck?: { e: EinheitName; x: Slot } } // zurueck: Zeile im Plan vor der Änderung
 export type Lage = 'auf_kurs' | 'zu_langsam' | 'zu_schnell' | 'unklar'
@@ -83,6 +98,7 @@ export interface Einstellungen {
   dev: number; pers: number; laut: boolean
   extra: Record<string, string> // von Hand bestätigtes neueres Modell je Reihe
   uhr: boolean
+  neu: number // zuletzt gezeigter Hinweis auf Neues
 }
 
 export interface Daten {
@@ -98,7 +114,7 @@ export interface Daten {
   off: number | null // Schmerzstelle, deren Übungen aussetzen
   fest: Record<string, { w: number; n: number }> // von Hand oder per Rückgängig gehaltenes Gewicht, n = Einheiten beim Setzen
   laufend: Laufend | null
-  lauf: { dev: number; sty: number; min: number; start: number; pause: number; seit: number } | null // Cardio: pause = Summe in ms, seit = Pausenbeginn
+  lauf: { dev: number; sty: number; min: number; start: number; pause: number; seit: number; plan?: CardioTag } | null // Cardio: pause = Summe in ms, seit = Pausenbeginn
   heuteModus: { d: string; m: 'voll' | 'kurz' | 'reise' } | null
   kiPlanAm: string
   tauschAm: string // letzter Tausch oder Vorschlag dazu, danach vier Wochen Ruhe
@@ -108,7 +124,10 @@ export interface Daten {
   planGrund: string
   planTitel: PlanTitel // Name je Einheit, etwa „Push“ oder „GK A“
   planHand: boolean // von Hand geändert, seit der Plan steht
-  planAlt: { plan: Record<EinheitName, Slot[]>; planVon: Daten['planVon']; planGrund: string; planTitel: PlanTitel; planHand: boolean } | null // der Plan davor, zum Zurückholen
+  tage: Wochentage
+  cardioPlan: CardioTag[]
+  tageAb: string // seit wann diese Wochentage gelten, Früheres ist nicht versäumt
+  planAlt: { plan: Record<EinheitName, Slot[]>; planVon: Daten['planVon']; planGrund: string; planTitel: PlanTitel; planHand: boolean; tage?: Wochentage; cardioPlan?: CardioTag[] } | null // der Plan davor, zum Zurückholen
   workouts: Workout[]
   cardio: Cardio[]
   gewicht: Gewicht[]
@@ -131,7 +150,7 @@ export interface Daten {
   stufen: Record<string, string> // Gewichtsstufen: 'hantel' fürs ganze Studio, sonst je Übung
   ansagen: { d: string; lage: Lage; t: string }[] // die letzten Aufträge des Coachs, damit er sich nicht wiederholt
   auswertung: Auswertung | null // letzte Leistungsauswertung des Coachs
-  eigeneUeb: { id: string; n: string }[]
+  eigeneUeb: EigeneUebung[]
   einst: Einstellungen
   verbrauch: { monat: string; T: number; V: number }
 }
@@ -139,9 +158,9 @@ export interface Daten {
 export const leereDaten = (jahr: number): Daten => ({
   v: 1,
   profil: { fertig: false, health: {}, cleared: false, goal: 0, sex: 0, jahr: jahr - 30, cm: 175, kg: 75, exp: 1, days: 3, split: 0, dur: 60, fokus: 0, gear: { 0: true, 1: true, 2: true, 3: true, 4: true, 6: true }, dislikes: '', diet: 0, allergy: {}, wks: 8, why: '', life: {}, start: '', startKg: 0 },
-  plan: { A: [], B: [], C: [], D: [], E: [] }, naechste: 'A', reise: false, kurz: false, vol: 0, kadj: 0, kadjAm: '', off: null, fest: {}, laufend: null, lauf: null, heuteModus: null, kiPlanAm: '', tauschAm: '', blockAm: '', bloecke: 0, planVon: '', planGrund: '', planTitel: {}, planHand: false, planAlt: null,
+  plan: { A: [], B: [], C: [], D: [], E: [] }, naechste: 'A', reise: false, kurz: false, vol: 0, kadj: 0, kadjAm: '', off: null, fest: {}, laufend: null, lauf: null, heuteModus: null, kiPlanAm: '', tageAb: '', tauschAm: '', blockAm: '', bloecke: 0, planVon: '', planGrund: '', planTitel: {}, planHand: false, tage: [], cardioPlan: [], planAlt: null,
   workouts: [], cardio: [], gewicht: [], schlaf: {}, vitals: {}, essen: {}, vorrat: [], buch: [], ideen: [], einkauf: [], eigen: [], zuletzt: [], chat: [], akte: [], anpassungen: [], vorschlag: null, abgelehnt: [],
   check: { wk: Array(9).fill(null), iv: 0, note: '', offen: false }, protokolle: [], stufen: {}, ansagen: [], auswertung: null, eigeneUeb: [],
-  einst: { akzent: '#B6F03C', fig: 0, stimme: 0, stimmeId: {}, ton: 0, tms: { snd: true, lock: true, vib: true }, pm: 0, restDef: 120, sec: { lock: true, shot: true }, share: { 0: true, 1: true, 2: true, 3: true, 4: true }, shareV: 2, geduld: 1, kis: { ask: true, zdr: true }, modell: 0, capT: '3', capV: '4', rm: { on: true, again: true }, rd: 0, rt2: 2, dev: 0, pers: 1, laut: true, extra: {}, uhr: false },
+  einst: { akzent: '#B6F03C', fig: 0, stimme: 0, stimmeId: {}, ton: 0, tms: { snd: true, lock: true, vib: true }, pm: 0, restDef: 120, sec: { lock: true, shot: true }, share: { 0: true, 1: true, 2: true, 3: true, 4: true }, shareV: 2, geduld: 1, kis: { ask: true, zdr: true }, modell: 0, capT: '3', capV: '4', rm: { on: true, again: true }, rd: 0, rt2: 2, dev: 0, pers: 1, laut: true, extra: {}, uhr: false, neu: 0 },
   verbrauch: { monat: '', T: 0, V: 0 }
 })

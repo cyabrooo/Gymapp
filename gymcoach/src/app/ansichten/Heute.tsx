@@ -8,75 +8,44 @@ export function IsToday({ v }: { v: V }) {
       <div style={{ flex: 1 }}><h1 style={{ ...S.h1 }}>Heute</h1><div style={{ ...S.muted }}>{v.heuteLang}</div></div>
       <button style={{ ...S.round }} aria-label="Einstellungen" onClick={v.goSettings}><Ic n="gear" /></button>
     </div>
-    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7,minmax(0,1fr))', textAlign: 'center' }}>
-      {v.week.map((d: V, i: number) => <div key={i} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4 }}>
+    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7,minmax(0,1fr))', gap: 4 }}>
+      {v.week.map((d: V) => <button key={d.t} onClick={d.tap} aria-label={d.l} aria-current={d.on ? 'date' : undefined} style={{ border: 0, borderRadius: 14, background: d.on ? '#232723' : 'transparent', color: 'inherit', padding: '6px 0 8px', minHeight: 76, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2 }}>
         <span style={{ ...S.muted, fontSize: 14 }}>{d.t}</span>
-        <span style={{ ...S.num, fontSize: 19, width: 38, height: 38, borderRadius: 19, display: 'grid', placeItems: 'center', background: d.bg, color: d.fg }}>{d.n}</span>
-        <span style={{ width: 6, height: 6, borderRadius: 3, background: d.dot }} />
-      </div>)}
+        <span style={{ ...S.num, fontSize: 20 }}>{d.n}</span>
+        <span style={{ display: 'flex', gap: 2, height: 20, alignItems: 'center' }}>
+          {d.da.map((x: string) => <span key={x} style={{ width: 20, height: 20, borderRadius: 10, background: v.acc, color: '#10140A', display: 'grid', placeItems: 'center' }}><Ic n="check" s={14} /></span>)}
+          {d.soll.map((x: string) => <span key={x} style={{ color: d.on ? v.acc : '#A3AA9E', display: 'grid' }}><Ic n={x} s={18} /></span>)}
+        </span>
+      </button>)}
     </div>
-    <div style={{ ...S.card, display: 'flex', alignItems: 'center', gap: 14 }}>
-      <span style={{ width: 84, height: 84, flex: 'none', borderRadius: 42, overflow: 'hidden', background: '#232723' }}><Figur f={v.fig} w={84} acc={v.acc} /></span>
-      <div style={{ flex: 1 }}>
-        <b style={{ fontWeight: 600 }}>{v.coachName}</b>
-        <div style={{ fontSize: 15, margin: '2px 0 8px' }}>{v.coachLine}</div>
-        <button onClick={v.openTalk} style={{ ...S.ghost, display: 'inline-flex', alignItems: 'center', gap: 8 }}><Ic n="mic" s={18} />Sprechen</button>
-      </div>
-    </div>
-    <div style={{ display: 'flex', gap: 8 }}>{v.schnell.map((q: V) => <button key={q.t} onClick={q.tap} style={{ ...S.ghost, flex: 1, padding: '10px 2px 8px', fontSize: 14, background: '#181B18', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4 }}><span style={{ color: v.acc, display: 'grid' }}><Ic n={q.i} s={20} /></span>{q.t}</button>)}</div>
+    {!!v.speicherFehler && <div role="alert" style={{ background: '#3A1F1A', borderRadius: 14, padding: '14px 16px' }}>{v.speicherFehler}</div>}
     <PlanKarte k={v.planKarte} acc={v.acc} />
-    {!v.ohnePlan && <div style={{ background: v.acc, color: '#10140A', borderRadius: 20, padding: 18 }}>
-      <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between' }}>
-        <span style={{ fontWeight: 500 }}>{v.unitZeile}</span>
-        <span style={{ ...S.num, fontSize: 20 }}>{v.unitMin}{' min'}</span>
-      </div>
-      <div style={{ ...S.num, fontSize: 34, lineHeight: 1.05, margin: '8px 0 14px' }}>{v.unitTitle}</div>
-      <div style={{ display: 'flex', padding: 3, borderRadius: 12, background: 'rgba(16,20,10,.14)' }}>
-        {v.modes.map((q: V, i: number) => <button key={i} onClick={q.tap} aria-pressed={q.on} style={{ flex: 1, minHeight: 44, border: 0, borderRadius: 10, font: '500 15px Barlow,sans-serif', background: q.bg, color: q.fg }}>{q.t}</button>)}
-      </div>
+    {!!v.karte && <div style={v.ruhig ? { ...S.card, borderRadius: 20, padding: 18 } : { background: v.acc, color: '#10140A', borderRadius: 20, padding: 18 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 500 }}><Ic n={v.karte.art === 'ruhe' ? 'check' : v.karte.art} s={20} />{v.karte.k}</div>
+      <div style={{ ...S.num, fontSize: 34, lineHeight: 1.05, margin: '8px 0 4px' }}>{v.karte.t}</div>
+      <div style={{ fontSize: 15 }}>{v.karte.x}</div>
       {!!v.locked && <div style={{ marginTop: 12, fontWeight: 500 }}>Gesperrt, bis du die ärztliche Freigabe im Profil bestätigst.</div>}
       {!!v.unlocked && <>
-        <button onClick={v.startWorkout} style={{ ...S.primary, background: '#10140A', color: '#F3F5F0', marginTop: 10 }}>{v.startLabel}</button>
-        <button onClick={v.goCardio} style={{ ...S.link, width: '100%', color: '#10140A', margin: '4px 0 -8px' }}>Heute lieber nur Cardio</button>
+        {!!v.karte.cta && <button onClick={v.karte.go} style={{ ...S.primary, background: '#10140A', color: '#F3F5F0', marginTop: 14 }}>{v.karte.cta}</button>}
+        {!!v.nachholen && <button onClick={v.nachholen.tap} style={{ ...S.ghost, width: '100%', marginTop: 10, ...(v.ruhig ? {} : { background: 'rgba(16,20,10,.14)', color: '#10140A' }) }}>{v.nachholen.t}</button>}
+        <button onClick={v.andersAuf} style={{ ...S.link, width: '100%', color: v.ruhig ? v.acc : '#10140A', margin: '4px 0 -8px' }}>{v.andersT}</button>
       </>}
     </div>}
-    {!!v.speicherFehler && <div role="alert" style={{ background: '#3A1F1A', borderRadius: 14, padding: '14px 16px' }}>{v.speicherFehler}</div>}
+    <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+      <span style={{ width: 48, height: 48, flex: 'none', borderRadius: 24, overflow: 'hidden', background: '#232723' }}><Figur f={v.fig} w={48} acc={v.acc} /></span>
+      <div style={{ flex: 1, fontSize: 15 }}>{v.coachLine}</div>
+    </div>
+    {!!v.hinweis && <div style={{ ...S.card, boxShadow: 'inset 0 0 0 2px ' + v.acc }}>
+      <div style={{ display: 'flex', alignItems: 'center' }}><b style={{ fontWeight: 600, fontSize: 18, flex: 1 }}>Du musst nichts suchen</b><button onClick={v.hinweis} aria-label="Hinweis schließen" style={{ ...S.round, margin: '-6px -8px -6px 0', background: 'transparent' }}><Ic n="x" s={18} /></button></div>
+      <p style={{ margin: '4px 0 12px', fontSize: 15 }}>Sag deinem Coach unten in der Leiste, was du willst. Er ändert den Plan, legt Tage fest und öffnet dir die richtige Seite. Zum Beispiel:</p>
+      <div style={{ ...S.wrap }}>{v.hinweisL.map((q: V) => <button key={q.t} onClick={q.tap} style={{ ...S.chip, fontSize: 15, padding: '0 12px', background: '#232723', color: '#F3F5F0' }}>{q.t}</button>)}</div>
+    </div>}
     {!!v.wkRemind && <div style={{ ...S.card }}>
         <b style={{ fontWeight: 600, fontSize: 18 }}>Dein Wochen-Check ist offen</b>
         <div style={{ fontSize: 15, margin: '2px 0 12px' }}>Kurzes Interview, keine zwei Minuten.</div>
         <div style={{ display: 'flex', gap: 10 }}>
           <button onClick={v.wkStart} style={{ ...S.ghost, flex: 1, background: v.acc, color: '#10140A' }}>{v.wkCta}</button>
           <button onClick={v.wkLater} style={{ ...S.ghost, flex: 1 }}>Heute Abend</button>
-        </div>
-      </div>}
-    {!!v.noEd && <>
-      <button onClick={v.goFood} style={{ ...S.card, border: 0, color: 'inherit', font: 'inherit', textAlign: 'left', width: '100%', display: 'flex', flexDirection: 'column', gap: 10 }}>
-        <span style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', width: '100%' }}>
-          <span style={{ ...S.muted }}>Noch übrig</span>
-          <span style={{ fontSize: 15 }}>{v.protLeft}{' g Protein offen'}</span>
-        </span>
-        <span style={{ ...S.num, fontSize: 40, lineHeight: 1 }}>{v.kcalLeft}{' kcal'}</span>
-        <span style={{ display: 'block', width: '100%', height: 10, borderRadius: 5, background: '#2B302B' }}>
-          <span style={{ display: 'block', height: 10, borderRadius: 5, background: '#FFB13D', width: v.kcalPct }} />
-        </span>
-      </button>
-      <div style={{ ...S.card }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-          <div style={{ flex: 1 }}><div style={{ ...S.muted }}>Gewichtstrend</div><div style={{ ...S.num, fontSize: 28 }}>{v.trendNow}</div></div>
-          {!!v.hatSpark && <svg width={150} height={52} viewBox="0 0 150 52" role="img" aria-label="Gewichtstrend der letzten vier Wochen">
-              <polyline points={v.spark} fill="none" stroke={v.acc} strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
-            </svg>}
-        </div>
-        <button onClick={v.gewichtAuf} style={{ ...S.ghost, width: '100%', marginTop: 12 }}>{v.gewichtCta}</button>
-      </div>
-    </>}
-    {!!v.schlafFrage && <div style={{ ...S.card }}>
-        <b style={{ fontWeight: 600 }}>Wie lange hast du geschlafen?</b>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 10 }}>
-          <button style={{ ...S.step }} aria-label="kürzer" onClick={v.schlafM}><Ic n="minus" /></button>
-          <span style={{ ...S.num, fontSize: 28, flex: 1, textAlign: 'center' }}>{v.schlafV}</span>
-          <button style={{ ...S.step }} aria-label="länger" onClick={v.schlafP}><Ic n="plus" /></button>
-          <button onClick={v.schlafOk} style={{ ...S.ghost, minHeight: 46 }}>Eintragen</button>
         </div>
       </div>}
     {!!v.hasAuto && <div style={{ ...S.card }}>
@@ -90,5 +59,29 @@ export function IsToday({ v }: { v: V }) {
           <button onClick={v.autoOk} style={{ ...S.ghost, flex: 1 }}>Passt so</button>
         </div>
       </div>}
+    {!!v.noEd && <div style={{ ...S.card }}>
+      <button onClick={v.goFood} style={{ border: 0, background: 'transparent', padding: 0, color: 'inherit', font: 'inherit', textAlign: 'left', width: '100%', display: 'flex', flexDirection: 'column', gap: 10 }}>
+        <span style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', width: '100%' }}>
+          <span><span style={{ ...S.num, fontSize: 34, lineHeight: 1 }}>{v.kcalLeft}{' kcal'}</span><span style={{ ...S.muted }}> übrig</span></span>
+          <span style={{ fontSize: 15 }}>{v.protLeft}{' g Protein offen'}</span>
+        </span>
+        <span style={{ display: 'block', width: '100%', height: 8, borderRadius: 4, background: '#2B302B' }}>
+          <span style={{ display: 'block', height: 8, borderRadius: 4, background: '#FFB13D', width: v.kcalPct }} />
+        </span>
+      </button>
+      <div style={{ display: 'flex', gap: 10, marginTop: 14 }}>
+        <button onClick={v.essenAuf} style={{ ...S.ghost, flex: 1 }}>Essen eintragen</button>
+        <button onClick={v.fotoAuf} style={{ ...S.ghost, flex: 1 }}>Teller-Foto</button>
+      </div>
+    </div>}
+    <div style={{ display: 'grid', gridTemplateColumns: v.noEd ? 'repeat(2,minmax(0,1fr))' : '1fr', gap: 10 }}>
+      {!!v.noEd && <button onClick={v.gewichtAuf} aria-label={'Gewicht: ' + v.trendNow + ', ' + v.gewichtCta} style={kachel}>
+        <span style={{ ...S.muted, fontSize: 15 }}>Gewicht</span><span style={{ ...S.num, fontSize: 26 }}>{v.trendNow}</span><span style={{ fontSize: 14, color: v.acc }}>{v.gewichtCta}</span>
+      </button>}
+      <button onClick={v.schlafAuf} aria-label={'Schlaf: ' + v.schlafT + ', ' + v.schlafCta} style={kachel}>
+        <span style={{ ...S.muted, fontSize: 15 }}>Schlaf</span><span style={{ ...S.num, fontSize: 26 }}>{v.schlafT}</span><span style={{ fontSize: 14, color: v.acc }}>{v.schlafCta}</span>
+      </button>
+    </div>
   </>
 }
+const kachel = { ...S.card, border: 0, color: 'inherit', font: 'inherit', textAlign: 'left', display: 'flex', flexDirection: 'column', gap: 2 } as const

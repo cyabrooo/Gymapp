@@ -5,8 +5,9 @@ import type { V } from '../ansicht.ts'
 export function IsCoach({ v }: { v: V }) {
   return <>
     <div style={{ display: 'flex', alignItems: 'center' }}>
-      <h1 style={{ ...S.h1, flex: 1 }}>Coach</h1>
-      <button onClick={v.openFigs} style={{ ...S.ghost }}>Figur wählen</button>
+      <span style={{ width: 48, height: 48, flex: 'none', borderRadius: 24, overflow: 'hidden', background: '#232723', marginRight: 12 }}><Figur f={v.fig} w={48} acc={v.acc} /></span>
+      <h1 style={{ ...S.h1, flex: 1 }}>{v.coachName}</h1>
+      <button onClick={v.mehrAuf} aria-label="Mehr" style={{ ...S.round }}><Ic n="mehr" /></button>
     </div>
     <div style={{ ...S.seg }}>
       {v.ctTabs.map((q: V, i: number) => <button key={i} onClick={q.tap} aria-pressed={q.on} style={{ ...S.segb, background: q.bg, color: q.fg }}>{q.t}</button>)}
@@ -81,52 +82,35 @@ export function IsCoach({ v }: { v: V }) {
       </>}
     </>}
     {!!v.ctAsk && <>
-      <div style={{ ...S.card, paddingBottom: 0, display: 'flex', alignItems: 'flex-end', gap: 12, overflow: 'hidden', flex: 'none' }}>
-        <span style={{ flex: 'none', width: 130, height: 143 }}><Figur f={v.fig} w={130} acc={v.acc} /></span>
-        <div style={{ flex: 1, alignSelf: 'center', paddingBottom: 16 }}>
-          <b style={{ fontWeight: 600, fontSize: 20 }}>{v.coachName}</b>
-          <div style={{ fontSize: 15, margin: '2px 0 12px' }}>Stell deine Fragen einfach laut.</div>
-          <button onClick={v.openTalk} style={{ ...S.primary, background: v.acc, minHeight: 48, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}><Ic n="mic" s={20} />Sprechen</button>
-        </div>
-      </div>
       {!!v.planBaut && <PlanKarte k={v.planKarte} acc={v.acc} />}
       {!!v.proposal && <div style={{ background: '#232723', borderRadius: 20, padding: 18 }}>
           <div style={{ color: v.acc, fontWeight: 500 }}>Vorschlag, braucht dein OK</div>
           <div style={{ fontSize: 20, fontWeight: 600, margin: '6px 0' }}>{v.vorT}</div>
           <p style={{ margin: '0 0 14px' }}>{v.vorD}</p>
-          {v.vorPlan.map((e: V) => <details key={e.t} open={e.auf} style={{ borderTop: '1px solid #333833', padding: '4px 0 10px' }}>
-            <summary style={{ minHeight: 44, display: 'flex', alignItems: 'center', fontWeight: 600 }}>{e.t}</summary>
-            {e.l.map((x: V) => <div key={x.n} style={{ display: 'flex', gap: 12, padding: '5px 0' }}><span style={{ flex: 1 }}>{x.n}<br /><span style={{ color: v.acc, fontSize: 15 }}>{x.v}</span></span><span style={{ ...S.num, fontSize: 18 }}>{x.s}</span></div>)}
-          </details>)}
+          <Vorschau l={v.vorPlan} acc={v.acc} />
           <div style={{ display: 'flex', gap: 10 }}>
             <button onClick={v.accept} style={{ ...S.primary, flex: 1, background: v.acc }}>Übernehmen</button>
             <button onClick={v.decline} style={{ ...S.primary, flex: 1, background: '#333833', color: '#F3F5F0' }}>Behalten</button>
           </div>
         </div>}
-      {v.msgs.map((m: V, i: number) => <div key={i} style={{ alignSelf: m.side, maxWidth: 300, borderRadius: 18, padding: '12px 16px', background: m.bg, color: m.fg }}>{!!m.bilder && <div style={{ ...S.muted, fontSize: 14, marginBottom: 4 }}>{m.bilder}</div>}{m.t}{!!m.tag && <div style={{ ...S.muted, fontSize: 14, marginTop: 6 }}>{m.tag}</div>}{!!m.src && <button onClick={v.openSources} style={{ ...S.link, display: 'block', padding: 0, color: v.acc, textAlign: 'left' }}>{'Quelle: '}{m.src}</button>}{!!m.akt && <button onClick={m.aktGo} style={{ ...S.ghost, marginTop: 10, width: '100%', background: v.acc, color: '#10140A' }}>{m.akt}</button>}</div>)}
+      {v.msgs.map((m: V, i: number) => <div key={i} style={{ alignSelf: m.side, maxWidth: m.plan?.length ? '100%' : 310, width: m.plan?.length ? '100%' : undefined, boxSizing: 'border-box', borderRadius: 18, padding: '12px 16px', background: m.bg, color: m.fg }}>
+        {!!m.bilder && <div style={{ ...S.muted, fontSize: 14, marginBottom: 4 }}>{m.bilder}</div>}
+        <div style={{ whiteSpace: 'pre-line', ...(m.t.length > 700 ? { maxHeight: 220, overflowY: 'auto' } : {}) }}>{m.t}</div>
+        {!!m.plan?.length && <div style={{ marginTop: 8 }}><Vorschau l={m.plan} acc={v.acc} /></div>}
+        {!!m.erl && <div style={{ marginTop: 10, borderTop: '1px solid #333833', paddingTop: 8, display: 'flex', gap: 8, alignItems: 'center' }}><span style={{ color: v.acc, display: 'grid' }}><Ic n="check" s={18} /></span><span style={{ flex: 1, fontSize: 15 }}>{m.erl}</span>{!!m.zur && <button onClick={m.zur} style={{ ...S.link, padding: 0, color: v.acc, fontSize: 15 }}>Rückgängig</button>}</div>}
+        {!!m.akt && <button onClick={m.aktGo} style={{ ...(m.plan?.length ? S.primary : S.ghost), marginTop: 10, width: '100%', background: v.acc, color: '#10140A' }}>{m.akt}</button>}
+        {!!m.anpassen && <button onClick={m.anpassen} style={{ ...S.link, width: '100%', color: v.acc, marginBottom: -8 }}>Erst anpassen</button>}
+        {!!m.tag && <div style={{ ...S.muted, fontSize: 14, marginTop: 6 }}>{m.tag}</div>}
+        {!!m.src && <button onClick={v.openSources} style={{ ...S.link, display: 'block', padding: 0, color: v.acc, textAlign: 'left' }}>{'Quelle: '}{m.src}</button>}
+      </div>)}
       {!!v.denkt && <div role="status" style={{ alignSelf: 'flex-start', borderRadius: 18, padding: '12px 16px', background: '#181B18', color: '#A3AA9E' }}>Ich prüfe deine Daten …</div>}
-      {!!v.quick.length && <div style={{ ...S.wrap }}>
-        {v.quick.map((q: V, i: number) => <button key={i} onClick={q.tap} style={{ ...S.chip, background: '#232723', color: '#F3F5F0' }}>{q.t}</button>)}
-      </div>}
-      {!!v.anh.length && <div style={{ display: 'flex', gap: 8 }}>{v.anh.map((q: V, i: number) => <div key={i} style={{ position: 'relative' }}><img src={q.b} alt={'Bild ' + (i + 1)} style={{ width: 72, height: 72, objectFit: 'cover', borderRadius: 12, display: 'block' }} /><button onClick={q.weg} aria-label={'Bild ' + (i + 1) + ' entfernen'} style={{ ...S.round, position: 'absolute', top: -8, right: -8, width: 32, height: 32, background: '#333833' }}><Ic n="x" s={16} /></button></div>)}</div>}
-      <div style={{ display: 'flex', gap: 8 }}>
-        <button onClick={v.anhGo} aria-label="Bild anhängen" style={{ width: 48, height: 52, flex: 'none', border: 0, borderRadius: 14, background: '#333833', color: '#F3F5F0', display: 'grid', placeItems: 'center', padding: 0 }}><Ic n="bild" s={22} /></button>
-        <input aria-label="Frage an den Coach" value={v.draft} onChange={v.setDraft} onKeyDown={v.taste} enterKeyHint="send" placeholder={v.dicPh} style={{ ...S.input, flex: 1, minWidth: 0 }} />
-        <button onClick={v.dicTap} aria-label={v.dicL} aria-pressed={v.dic} style={{ width: 52, height: 52, flex: 'none', border: 0, borderRadius: 14, background: v.dicBg, color: v.dicFg, display: 'grid', placeItems: 'center' }}>
-          {!!v.dicOff && <Ic n="mic" s={22} />}
-          {!!v.dic && <span style={{ width: 16, height: 16, borderRadius: 3, background: '#10140A' }} />}
-        </button>
-        <button onClick={v.send} aria-label="Senden" style={{ width: 52, height: 52, border: 0, borderRadius: 14, background: v.acc, color: '#10140A', display: 'grid', placeItems: 'center' }}>
-          <Ic n="send" />
-        </button>
-      </div>
-      {!!v.dicInfo && <p role="status" style={{ ...S.muted, fontSize: 14, margin: 0 }}>{v.dicInfo}</p>}
       <p style={{ ...S.muted, fontSize: 14, margin: 0 }}>Der Coach ist eine KI und ersetzt keine ärztliche oder physiotherapeutische Beratung.</p>
       <div data-ende />
-      <div style={{ display: 'flex', gap: 10 }}>
-        <button onClick={v.akteAuf} style={{ ...S.ghost, flex: 1 }}>Was ich mir merke</button>
-        <button onClick={v.chatWeg} style={{ ...S.ghost, flex: 1 }}>Chat leeren</button>
-      </div>
     </>}
   </>
 }
+/** Ein ganzer Plan, je Tag aufklappbar. */
+const Vorschau = ({ l, acc }: { l: V[]; acc: string }) => <>{l.map(e => <details key={e.t} open={e.auf} style={{ borderTop: '1px solid #333833', padding: '2px 0 6px' }}>
+  <summary style={{ minHeight: 44, display: 'flex', alignItems: 'center', fontWeight: 600, gap: 8 }}><span style={{ flex: 1 }}>{e.t}</span><Ic n="klapp" s={18} /></summary>
+  {e.l.map((x: V) => <div key={x.n} style={{ display: 'flex', gap: 12, padding: '4px 0' }}><span style={{ flex: 1 }}>{x.n}{!!x.v && <><br /><span style={{ color: acc, fontSize: 14 }}>{x.v}</span></>}</span><span style={{ ...S.num, fontSize: 18 }}>{x.s}</span></div>)}
+</details>)}</>

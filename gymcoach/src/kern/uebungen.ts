@@ -13,6 +13,8 @@ export interface Uebung {
   g: number[] // eines davon genügt, leer = ohne Gerät
   art: PausenArt; inc: number; min: number
   weh: Stelle[]; tip: string; reise?: boolean; proSeite?: boolean
+  sek?: boolean // gehalten statt gezählt: lo, hi und r sind Sekunden
+  eigen?: boolean // von der Person mitgebracht, ohne Clip
 }
 const U = (id: string, n: string, m: string, mu: Muster, p: string, h: string, g: number[], art: PausenArt, inc: number, min: number, weh: Stelle[], tip: string, x: Partial<Uebung> = {}): Uebung =>
   ({ id, n, m, mu, p: p.split(','), h: h ? h.split(',') : [], g, art, inc, min, weh, tip, ...x })
@@ -84,9 +86,34 @@ export const UEBUNGEN: Uebung[] = [
   U('0402', 'Curl am Armpolster', 'Bizeps', 'bizeps', 'Bizeps', 'Unterarme', [2], 2, 1, 2, [], 'Oberarm liegt ganz auf, unten nicht hart durchstrecken.'),
   U('0594', 'Wadenheben sitzend', 'Waden', 'waden', 'Waden', '', [12], 3, 2.5, 5, [], 'Unten voll dehnen, oben kurz halten.'),
   U('9819', 'Hängendes Knieheben', 'Bauch', 'bauch', 'Bauch', 'Seitlicher Bauch,Unterarme', [17], 3, 0, 0, [1], 'Ohne Schwung, das Becken rollt oben ein.'),
-  U('0598', 'Adduktion an der Maschine', 'Innenschenkel', 'abd', 'Innenschenkel', '', [15], 3, 2.5, 5, [], 'Knie kontrolliert zusammenführen, langsam öffnen.')
+  U('0598', 'Adduktion an der Maschine', 'Innenschenkel', 'abd', 'Innenschenkel', '', [15], 3, 2.5, 5, [], 'Knie kontrolliert zusammenführen, langsam öffnen.'),
+  // Ab 1.6: was in Plänen aus dem Netz, von Trainern und von Chatbots oft steht
+  U('0431', 'Step-ups', 'Beine, Gesäß', 'knie', 'Gesäß,Oberschenkel vorn', 'Beinrückseite,Waden', [2], 0, 1, 2, [0], 'Ganzer Fuß auf der Box, nicht mit dem unteren Bein abstoßen. Gewicht pro Hantel. Wiederholungen pro Seite.', { proSeite: true }),
+  U('5121', 'Sumo-Kniebeuge', 'Beine, Gesäß', 'knie', 'Gesäß,Oberschenkel vorn', 'Innenschenkel', [2], 0, 2, 4, [0], 'Breiter Stand, Knie folgen den Zehen.'),
+  U('0549', 'Kettlebell Swing', 'Gesäß, Beinrückseite', 'huefte', 'Gesäß,Beinrückseite', 'Unterer Rücken,Schultern', [8], 2, 4, 8, [2], 'Die Kraft kommt aus der Hüfte, die Arme schwingen nur mit.'),
+  U('0489', 'Rückenstrecker', 'Unterer Rücken, Gesäß', 'huefte', 'Unterer Rücken,Gesäß', 'Beinrückseite', [], 2, 0, 0, [2], 'Nur bis zur geraden Linie hochkommen, nicht überstrecken.'),
+  U('3013', 'Glute Bridge', 'Gesäß', 'gesaess', 'Gesäß', 'Beinrückseite', [], 2, 0, 0, [], 'Oben zwei Sekunden halten, Rippen bleiben unten.'),
+  U('0308', 'Fliegende mit Kurzhanteln', 'Brust', 'druck', 'Brust', 'Schultern', [2], 2, 1, 2, [1], 'Arme leicht gebeugt, nur bis zur Dehnung senken. Gewicht pro Hantel.'),
+  U('0238', 'Latziehen mit gestreckten Armen', 'Rücken', 'zugv', 'Latissimus', 'Trizeps,Bauch', [1], 2, 2.5, 5, [1], 'Arme fast gestreckt, Stange zur Hüfte führen.'),
+  U('0351', 'Trizepsstrecken liegend', 'Trizeps', 'trizeps', 'Trizeps', '', [2], 2, 1, 2, [], 'Nur die Unterarme bewegen sich. Gewicht pro Hantel.'),
+  U('0406', 'Schulterheben', 'Nacken, oberer Rücken', 'hinten', 'Oberer Rücken', 'Unterarme', [2], 3, 2, 4, [], 'Schultern gerade nach oben, nicht rollen. Gewicht pro Hantel.'),
+  U('0463', 'Plank', 'Bauch', 'bauch', 'Bauch', 'Seitlicher Bauch,Schultern', [], 3, 0, 0, [], 'Gerade Linie von Kopf bis Ferse, ruhig weiteratmen.', { sek: true }),
+  U('0715', 'Seitstütz', 'Seitlicher Bauch', 'bauch', 'Seitlicher Bauch', 'Bauch,Schultern', [], 3, 0, 0, [1], 'Hüfte bleibt oben. Zeit pro Seite.', { sek: true, proSeite: true }),
+  U('0630', 'Mountain Climber', 'Bauch, Kondition', 'bauch', 'Bauch', 'Schultern,Oberschenkel vorn', [], 3, 0, 0, [1], 'Hüfte bleibt unten, Knie zügig zur Brust.', { sek: true }),
+  U('2917', 'Farmers Walk', 'Griff, Rumpf', 'bauch', 'Unterarme,Seitlicher Bauch', 'Oberer Rücken,Bauch', [2], 2, 2, 6, [], 'Aufrecht gehen, Schultern hinten. Gewicht pro Hantel.', { sek: true }),
+  U('0687', 'Russian Twist', 'Seitlicher Bauch', 'bauch', 'Seitlicher Bauch,Bauch', '', [], 3, 0, 0, [2], 'Oberkörper dreht mit, nicht nur die Arme.'),
+  U('0274', 'Crunch am Boden', 'Bauch', 'bauch', 'Bauch', 'Seitlicher Bauch', [], 3, 0, 0, [2], 'Brustkorb zum Becken rollen, nicht am Kopf ziehen.'),
+  U('1163', 'Beinheben liegend', 'Bauch', 'bauch', 'Bauch', 'Seitlicher Bauch', [], 3, 0, 0, [2], 'Unterer Rücken bleibt am Boden, Beine langsam senken.'),
+  U('1241', 'Bird Dog', 'Rumpf, unterer Rücken', 'bauch', 'Unterer Rücken,Bauch', 'Gesäß', [], 3, 0, 0, [], 'Arm und Gegenbein strecken, Becken bleibt ruhig. Wiederholungen pro Seite.', { proSeite: true }),
+  U('1202', 'Pallof Press', 'Seitlicher Bauch', 'bauch', 'Seitlicher Bauch,Bauch', 'Schultern', [1], 3, 1.25, 2.5, [], 'Arme strecken, ohne dass der Oberkörper mitdreht. Wiederholungen pro Seite.', { proSeite: true }),
+  U('0857', 'Bauchroller', 'Bauch', 'bauch', 'Bauch', 'Latissimus,Schultern', [], 3, 0, 0, [1, 2], 'Nur so weit rollen, wie der Rücken gerade bleibt.')
 ]
 export const UE: Record<string, Uebung> = Object.fromEntries(UEBUNGEN.map(u => [u.id, u]))
+
+/** Gehalten statt gezählt? Die Übung sagt es, ein mitgebrachter Plan darf es für seine Zeile anders wollen. */
+export const inSek = (x: { id: string; sek?: boolean }): boolean => x.sek ?? !!UE[x.id]?.sek
+/** „10–12“, „12“ oder „30–45 s“. */
+export const wdhT = (x: { id: string; lo: number; hi: number; sek?: boolean }, bis = '–'): string => (x.lo === x.hi ? String(x.lo) : x.lo + bis + x.hi) + (inSek(x) ? ' s' : '')
 
 export const SPOTS = ['Knie', 'Schulter', 'Rücken'] as const
 /** Name einer Übung, auch einer importierten, die nicht im Katalog steht. */

@@ -13,7 +13,7 @@ import { blockFaellig, tauschVorschlag } from '../src/kern/langfrist.ts'
 import { zielgewicht } from '../src/kern/steigerung.ts'
 import { hoeher, leiter, passend } from '../src/kern/stufen.ts'
 import { leereDaten, type Aktion, type Daten, type Profil } from '../src/kern/typen.ts'
-import { UE } from '../src/kern/uebungen.ts'
+import { UE, wdhT } from '../src/kern/uebungen.ts'
 import { auswerten, checkWoche } from '../src/kern/wochencheck.ts'
 import { fragCoach, kiAuswertung, kiPlan } from '../src/ki/coach.ts'
 
@@ -57,7 +57,7 @@ async function lebe(p: Person, wochen: number): Promise<string> {
   let kg = d.profil.kg, kosten = 0, rufe = 0, fehler = 0
   const u = { d: () => d, buchen: (v: Daten['verbrauch']) => { kosten = v.T; rufe++; d = { ...d, verbrauch: v } }, jetzt: uhr }, o: string[] = [`# ${p.name}`, '']
   const kraft: Record<string, number> = {}, name = (id: string) => UE[id]?.n ?? id, st = (id: string) => kraft[id] ??= basis(id) * p.start * (1 + streu(.12))
-  const zeile = (e: (typeof EINHEITEN)[number]) => `${e}: ` + d.plan[e].map(x => `${name(x.id)}${x.v ? ` (${variante(x.id, x.v)?.n})` : ''} ${x.s}×${x.lo}-${x.hi}`).join('; ')
+  const zeile = (e: (typeof EINHEITEN)[number]) => `${e}: ` + d.plan[e].map(x => `${name(x.id)}${x.v ? ` (${variante(x.id, x.v)?.n})` : ''} ${x.s}×${wdhT(x)}`).join('; ')
   const titel = (a: Aktion) => a.typ === 'tausch' ? `Tausch ${a.einheit}: ${name(a.alt)} → ${name(a.neu)}` : a.typ === 'saetze' ? `${a.einheit}: ${name(a.id)} ${a.s} Sätze` : a.typ === 'wdh' ? `${a.einheit}: ${name(a.id)} ${a.lo}-${a.hi} Wdh.` : a.typ === 'ausfuehrung' ? `${a.einheit}: ${name(a.id)}, ${variante(a.id, a.v)?.n}` : a.typ === 'kalorien' ? `Kalorien ${a.delta > 0 ? '+' : ''}${a.delta}` : a.typ
   const setze = (a: Aktion, at: number) => {
     if (!pruefeAktion(a, d, 2027).ok) return

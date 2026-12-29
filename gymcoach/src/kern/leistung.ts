@@ -5,7 +5,7 @@ import { langzeit, schlafSchnitt } from './langfrist.ts'
 import { EINHEITEN, planLeer, proWoche } from './plan.ts'
 import { e1rm, stillstand, verlauf, zielgewicht } from './steigerung.ts'
 import type { Daten } from './typen.ts'
-import { UE } from './uebungen.ts'
+import { UE, wdhT } from './uebungen.ts'
 import { tag } from './datum.ts'
 
 const r = (x: number, s = 1) => Math.round(x * 10 ** s) / 10 ** s
@@ -24,7 +24,7 @@ export function leistung(d: Daten, heute: string): object {
     satzProMuskelUndWoche: Object.fromEntries(Object.entries(saetze).map(([m, n]) => [m, r(n * proWoche(d.plan, p.days))])),
     uebungen: EINHEITEN.flatMap(e => d.plan[e].map(x => {
       const v = verlauf(d.workouts, x.id, x.v).filter(q => q.modus !== 'import'), l = v.slice(-5), a = l[0] ? e1rm(l[0].sets) : 0, b = l.length ? e1rm(l[l.length - 1].sets) : 0
-      return { einheit: e, id: x.id, name: UE[x.id]?.n, v: x.v ?? 0, ausfuehrung: variante(x.id, x.v)?.n, saetze: x.s, wdh: `${x.lo}-${x.hi}`, naechstesGewicht: zielgewicht(x, d, heute).w, trainings: v.length, kraftVeraenderungProzent: l.length > 1 && a ? r((b / a - 1) * 100) : 'zu wenig Daten', stillstand: stillstand(d.workouts, x.id, x.v),
+      return { einheit: e, id: x.id, name: UE[x.id]?.n, v: x.v ?? 0, ausfuehrung: variante(x.id, x.v)?.n, saetze: x.s, wdh: wdhT(x, '-'), naechstesGewicht: zielgewicht(x, d, heute).w, trainings: v.length, kraftVeraenderungProzent: l.length > 1 && a ? r((b / a - 1) * 100) : 'zu wenig Daten', stillstand: stillstand(d.workouts, x.id, x.v),
         verlauf: l.map(q => ({ vorTagen: abstand(q.d, heute), saetze: q.sets.map(s => `${r(s.w, 2)} kg x ${s.r}${s.rir === null || s.rir === undefined ? '' : `, Reserve ${s.rir}`}`) })) }
     })),
     schlafSchnitt14Tage: (l => l === null ? 'zu wenig Daten' : r(l))(schlafSchnitt(d, heute)),

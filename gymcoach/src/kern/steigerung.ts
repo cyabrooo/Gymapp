@@ -2,7 +2,7 @@
 import { abstand, de } from './datum.ts'
 import { hoeher, leiter, passend } from './stufen.ts'
 import type { Daten, Satz, Slot, Workout } from './typen.ts'
-import { UE } from './uebungen.ts'
+import { UE, inSek } from './uebungen.ts'
 
 export interface Verlauf { d: string; sets: Satz[]; at: number; modus: string }
 /** v: nur diese Ausführung, denn eng und weit gegriffen sind verschiedene Gewichte. Einträge ohne Angabe zählen immer. */
@@ -21,7 +21,7 @@ export interface Ziel { w: number; alt: number; grund: Grund; text: string }
 const VERWANDT: Record<string, string[]> = { 2661: ['0180', '0218'], '0150': ['2291', '7583', '1047', '6392'], '0405': ['0287'], '0287': ['0405'], '0603': ['1454'], '0294': ['0402'], '0402': ['0294'], '0739': ['2267'], '0594': ['0605'], '0333': ['4566'], '4566': ['0333'] }
 export function zielgewicht(x: Slot, d: Pick<Daten, 'workouts' | 'fest'> & { stufen?: Daten['stufen'] }, heute: string): Ziel {
   const u = UE[x.id]
-  if (!u || !u.inc) return { w: 0, alt: 0, grund: 'ohne', text: 'Ohne Zusatzgewicht. Steigere die Wiederholungen.' }
+  if (!u || !u.inc) return { w: 0, alt: 0, grund: 'ohne', text: inSek(x) ? `Halte bis ${x.hi} Sekunden. Schaffst du das in jedem Satz sauber, wähle die schwerere Variante.` : 'Ohne Zusatzgewicht. Steigere die Wiederholungen.' }
   const gesamt = verlauf(d.workouts, x.id), v = x.v === undefined ? gesamt : verlauf(d.workouts, x.id, x.v), l = v[v.length - 1], st = leiter(x.id, d), r = (w: number) => passend(w, st), f = d.fest[x.id]
   if (f && f.n === gesamt.length) return { w: f.w, alt: f.w, grund: 'fest', text: 'Von dir so eingestellt.' }
   if (!l && gesamt.length) { // andere Ausführung derselben Übung: bewusst leichter anfangen
@@ -51,7 +51,7 @@ export function zielgewicht(x: Slot, d: Pick<Daten, 'workouts' | 'fest'> & { stu
   if (oben && !leicht && l.sets.some(s => s.r < ziel)) return { w: r(top), alt: top, grund: 'gleich', text: `Nächste Stufe: ${de(n, 2)} kg, ein großer Sprung. Schaff erst ${ziel} Wiederholungen in jedem Satz.` }
   if (oben) return { w: n, alt: top, grund: 'hoch', text: 'Du hattest letztes Mal in allen Sätzen die obere Wiederholungszahl geschafft.' }
   if (fertig && leicht) return { w: n, alt: top, grund: 'hoch', text: 'Letztes Mal wären in jedem Satz noch vier oder mehr Wiederholungen gegangen.' }
-  const unten = (q: Verlauf | undefined) => !!q && q.modus !== 'import' && Math.max(...q.sets.map(s => s.w)) >= top && q.sets.filter(s => s.r < x.lo).length * 2 > q.sets.length
+  const unten = (q: Verlauf | undefined) => !!q && q.modus !== 'import' && Math.max(...q.sets.map(s => s.w)) >= top && q.sets.filter(s => s.r < (x.lo === x.hi ? x.lo - 2 : x.lo)).length * 2 > q.sets.length
   if (unten(l) && unten(v[v.length - 2])) return { w: r(top * .92), alt: top, grund: 'runter', text: 'Zweimal in Folge unter der Zielzahl: ein kleiner Schritt zurück, dann wieder hoch.' }
   return { w: r(top), alt: top, grund: 'gleich', text: 'Gewicht bleibt, bis du die obere Wiederholungszahl schaffst.' }
 }
