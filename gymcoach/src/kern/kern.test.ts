@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { existsSync, readFileSync } from 'node:fs'
 import { leereDaten, type Daten, type Workout } from './typen.ts'
-import { UEBUNGEN, UE, GRUPPEN, abgelehnt } from './uebungen.ts'
+import { GERAETE, UEBUNGEN, UE, GRUPPEN, abgelehnt } from './uebungen.ts'
 import { EXIDX } from './opengym.js'
 import { baueplan, heutigePlan, alternative, dauer, geeignet } from './plan.ts'
 import { zielgewicht, stillstand, e1rm } from './steigerung.ts'
@@ -42,7 +42,7 @@ describe('Katalog', () => {
 describe('Plan', () => {
   it('jede Gerätekombination ergibt einen gültigen Plan ohne Doppelte', () => {
     for (let m = 0; m < 4096; m += 7) for (const fokus of [0, 1, 2]) {
-      const d = D(x => { x.profil.gear = Object.fromEntries(Array.from({ length: 16 }, (_, i) => [i, !!(m >> (i % 12) & 1)])); x.profil.fokus = fokus; x.profil.dur = [45, 60, 75][m % 3] })
+      const d = D(x => { x.profil.gear = Object.fromEntries(Array.from({ length: GERAETE.length }, (_, i) => [i, !!(m >> (i % 12) & 1)])); x.profil.fokus = fokus; x.profil.dur = [45, 60, 75][m % 3] })
       for (const e of ['A', 'B', 'C'] as const) {
         const ids = d.plan[e].map(x => x.id)
         expect(ids.length).toBeGreaterThan(1); expect(new Set(ids).size).toBe(ids.length)

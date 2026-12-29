@@ -20,6 +20,7 @@ import { sicherheit } from './sicherheit.ts'
 import { auswerten, checkWoche, faellig } from './wochencheck.ts'
 const H = '2027-01-15', D = (f: (d: Daten) => void = () => {}) => { const d = leereDaten(2027); d.profil.fertig = true; d.profil.start = '2027-01-01'; f(d); d.plan = baueplan(d.profil); return d }
 describe('Antworten ohne KI', () => {
+  it('rät zum passenden Split', () => { const r = regelantwort('Welcher Split passt zu mir?', D(), H, 2027)!; expect(r.t).toMatch(/Ganzkörper/); expect(r.src).toBeTruthy(); expect(regelantwort('Push Pull oder Ganzkörper?', D(d => { d.profil.days = 6 }), H, 2027)!.t).toMatch(/Push, Pull, Beine/) })
   it('jede Schnellfrage hat eine', () => { for (const q of SCHNELL) expect(regelantwort(q, D(), H, 2027)?.t.length, q).toBeGreaterThan(20) })
   it('Notfall geht vor', () => { for (const q of ['Ich habe Brustschmerzen beim Training', 'mir ist schwindelig und ich bekomme keine Luft', 'Ich will nicht mehr leben']) expect(sicherheit(q)?.text, q).toMatch(/112|Telefonseelsorge/); for (const q of ['Mein Trizeps brennt', 'Brustpresse statt Bankdrücken?', 'Was kann ich zum Frühstück essen?', 'Mein Arm ist müde']) expect(sicherheit(q), q).toBeNull() })
   it('nennt bei Essstörung keine Kalorien', () => { const d = D(d => { d.profil.health[5] = true }); for (const q of [...SCHNELL, 'Wie viele Kalorien darf ich noch?']) { const r = regelantwort(q, d, H, 2027); if (r) expect(r.t, q).not.toMatch(/\d\s*kcal/) } })
@@ -42,7 +43,7 @@ describe('Startgewicht', () => {
   })
 })
 describe('KI-Plan', () => {
-  const E3 = ['A', 'B', 'C'] as const
+  const E3 = ['A', 'B', 'C', 'D', 'E'] as const
   const roh = (d: Daten) => Object.fromEntries(E3.map(e => [e, d.plan[e].map(x => ({ id: x.id, v: 0, s: x.s, wdh: x.lo + '-' + x.hi, warum: 'Passt zu dir' }))]))
   it('nimmt einen gültigen Plan samt Ausführung', () => {
     const d = D(), o = roh(d), l = o.A.find(x => UE[x.id].mu === 'zugh')!; l.v = 1; l.wdh = '8-12'

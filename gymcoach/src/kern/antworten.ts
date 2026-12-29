@@ -3,15 +3,17 @@ import { de } from './datum.ts'
 import { aktuell, tagSumme, ziele } from './ernaehrung.ts'
 import { heutigePlan, planLeer } from './plan.ts'
 import { zielgewicht } from './steigerung.ts'
+import { SPLITS, empfehlung } from './split.ts'
 import { STUDIE } from './studien.ts'
 import type { Aktion, Daten } from './typen.ts'
 import { UE } from './uebungen.ts'
 export interface Regelantwort { t: string; tag: string; src?: string; akt?: Aktion }
 const E = 'Erfahrungswert', D = 'Aus deinen Daten'
-export const SCHNELL = ['Was trainiere ich heute?', 'Heute nur 30 Minuten', 'Warum so viel Protein?', 'Mein Knie zwickt', 'Eine Woche verpasst', 'Heute Abend Restaurant', 'Bin im Hotel', '10 kg in 4 Wochen?']
+export const SCHNELL = ['Was trainiere ich heute?', 'Welcher Split passt zu mir?', 'Heute nur 30 Minuten', 'Warum so viel Protein?', 'Mein Knie zwickt', 'Eine Woche verpasst', 'Heute Abend Restaurant', 'Bin im Hotel', '10 kg in 4 Wochen?']
 export function regelantwort(frage: string, d: Daten, heute: string, jahr: number): Regelantwort | null {
   const f = frage.toLowerCase(), z = ziele(d.profil, aktuell(d), jahr, d.kadj), s = tagSumme(d, heute)
   if (z.lock && /train|übung|plan|einheit|kurz|hotel|reise/.test(f)) return { t: 'Dein Training ist gesperrt, bis du die ärztliche Freigabe im Profil bestätigst. Danach geht es mit deinem Plan weiter.', tag: E }
+  if (/split|push.?pull|ganzkörper|oberkörper.*unterkörper|wie oft .*train/.test(f)) { const e = empfehlung(d.profil); return { t: `Ich rate dir zu ${SPLITS[e.n - 1].t}. ${e.grund} Wählen kannst du trotzdem frei: unter „Training“, „Split wählen“.`, tag: 'Gut belegt', src: STUDIE.schoenfeld2016freq?.cite } }
   if (/schmerz|zwick|tut .*weh|verletz|knie|schulter .*(weh|zieh)|rücken .*(weh|zieh)/.test(f)) return { t: 'Lass heute jede Übung weg, die den Schmerz auslöst, der Rest geht weiter. Bei Schwellung, starkem oder bleibendem Schmerz bitte zu Arzt oder Physiotherapie. Hält es an, trag es im Wochen-Check ein. Dann setzen die belastenden Übungen aus.', tag: E }
   if (/hotel|unterwegs|reise|ohne geräte/.test(f)) return { t: 'Mach die Reiseversion: etwa 30 Minuten, ohne Geräte. Tippe unten, dann stelle ich sie für heute ein.', tag: E, akt: { typ: 'reise', grund: 'Du bist unterwegs.' } }
   if (/(\d+|wenig|kaum|keine) ?(min|zeit)|kurz/.test(f)) return { t: 'Nimm die Kurzversion: Die ersten drei Übungen decken Beine, Drücken und Ziehen ab. Tippe unten, dann stelle ich sie für heute ein.', tag: E, akt: { typ: 'kurz', grund: 'Du hast heute wenig Zeit.' } }

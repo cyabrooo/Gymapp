@@ -101,17 +101,6 @@ export function ShEx({ v }: { v: V }) {
       <div style={{ ...S.muted, fontSize: 14 }}>{v.stD}</div>
     </div>}
     {!!v.canSwap && <button onClick={v.swapEx} style={{ ...S.primary, background: '#333833', color: '#F3F5F0' }}>{'Gegen '}{v.info.alt}{' tauschen'}</button>}
-  </>
-}
-
-export function ShWahl({ v }: { v: V }) {
-  return <>
-    <p style={{ ...S.muted, margin: 0, fontSize: 15 }}>{v.wahlT}</p>
-    {v.wahl.map((g: V) => <div key={g.n}>
-      <h2 style={{ ...S.h3, marginTop: 0 }}>{g.n}</h2>
-      {g.l.map((x: V) => <button key={x.n} onClick={x.tap} style={{ width: '100%', border: 0, borderTop: '1px solid #333833', background: 'transparent', color: 'inherit', font: 'inherit', textAlign: 'left', minHeight: 56, padding: '8px 0', display: 'flex', alignItems: 'center', gap: 10 }}>
-        <span style={{ flex: 1 }}>{x.n}<br /><span style={{ ...S.muted, fontSize: 14 }}>{x.d}</span></span><span style={{ color: v.acc }}><Ic n="plus" /></span>
-      </button>)}
-    </div>)}
+    {!!v.swapAlle && <button onClick={v.swapAlle} style={{ ...S.ghost }}>Andere Übung wählen</button>}
   </>
 }

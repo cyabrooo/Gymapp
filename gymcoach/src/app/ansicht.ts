@@ -3,6 +3,7 @@ import type { App } from './App.tsx'
 import { basis } from './vm/basis.ts'
 import { heute } from './vm/heute.ts'
 import { training } from './vm/training.ts'
+import { plan } from './vm/plan.ts'
 import { essen } from './vm/essen.ts'
 import { coach } from './vm/coach.ts'
 import { erfolge } from './vm/erfolge.ts'
@@ -13,5 +14,5 @@ import { einrichtung } from './vm/einrichtung.ts'
 export type V = any
 export function ansicht(a: App): V {
   const b = basis(a)
-  return { ...b, ...einrichtung(a, b), ...heute(a, b), ...training(a, b), ...essen(a, b), ...coach(a, b), ...verlauf(a, b), ...erfolge(a, b), ...einstellungen(a, b) }
+  return { ...b, ...einrichtung(a, b), ...heute(a, b), ...training(a, b), ...plan(a, b), ...essen(a, b), ...coach(a, b), ...verlauf(a, b), ...erfolge(a, b), ...einstellungen(a, b) }
 }

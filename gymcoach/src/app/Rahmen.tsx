@@ -13,7 +13,8 @@ import { IsWork, IsDone } from './ansichten/Einheit.tsx'
 import { IsRun } from './ansichten/Cardio.tsx'
 import { IsCheck } from './ansichten/Check.tsx'
 import { IsTalk } from './ansichten/Gespraech.tsx'
-import { ShSources, ShImport, ShFigs, ShEx, ShWahl } from './ansichten/BlattTraining.tsx'
+import { ShSources, ShImport, ShFigs, ShEx } from './ansichten/BlattTraining.tsx'
+import { ShPlanimp, ShSplit, ShWahl } from './ansichten/BlattPlan.tsx'
 import { ShEintrag, ShSearch, ShEigen, ShRecipes, ShNewRec, ShCook, ShRecipe, ShPrep, ShScan, ShAmount, ShPhoto, ShEinkauf } from './ansichten/BlattEssen.tsx'
 import { ShGewicht, ShWaage, ShAkte, ShBackup, ShFrage, ShLizenz } from './ansichten/BlattSonst.tsx'
 
@@ -53,6 +54,8 @@ export function Rahmen({ v }: { v: V }) {
             {!!v.shFigs && <ShFigs v={v} />}
             {!!v.shEx && <ShEx v={v} />}
             {!!v.shWahl && <ShWahl v={v} />}
+            {!!v.shSplit && <ShSplit v={v} />}
+            {!!v.shPlanimp && <ShPlanimp v={v} />}
             {!!v.shSearch && <ShSearch v={v} />}
             {!!v.shEigen && <ShEigen v={v} />}
             {!!v.shRecipes && <ShRecipes v={v} />}
@@ -73,6 +76,6 @@ export function Rahmen({ v }: { v: V }) {
             {!!v.shLizenz && <ShLizenz v={v} />}
           </div>
         </div>}
-    {!!v.toast && <div role="status" style={{ position: 'absolute', left: 16, right: 16, bottom: 'calc(var(--unten) + 84px)', zIndex: 5, background: '#F3F5F0', color: '#10140A', borderRadius: 14, padding: '14px 16px', fontWeight: 500 }}>{v.toast}</div>}
+    {!!v.toast && <div role="status" style={{ position: 'absolute', left: 16, right: 16, ...(v.toastOben ? { top: 'calc(var(--oben, 0px) + 12px)' } : { bottom: 'calc(var(--unten) + 84px)' }), pointerEvents: 'none', zIndex: 5, background: '#F3F5F0', color: '#10140A', borderRadius: 14, padding: '14px 16px', fontWeight: 500 }}>{v.toast}</div>}
   </div>
 }

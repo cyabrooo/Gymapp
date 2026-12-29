@@ -18,7 +18,7 @@ export type Grund = 'neu' | 'einstieg' | 'gleich' | 'hoch' | 'runter' | 'pause' 
 export interface Ziel { w: number; alt: number; grund: Grund; text: string }
 
 /** Fast gleiche Übung am gleichen Gerätetyp, nur anderer Griff: Ihr Verlauf taugt für den ersten Tag, mehr nicht. */
-const VERWANDT: Record<string, string[]> = { 2661: ['0180', '0218'], '0150': ['2291', '7583', '1047', '6392'], '0405': ['0287'], '0603': ['1454'], '0294': ['0402'] }
+const VERWANDT: Record<string, string[]> = { 2661: ['0180', '0218'], '0150': ['2291', '7583', '1047', '6392'], '0405': ['0287'], '0287': ['0405'], '0603': ['1454'], '0294': ['0402'], '0402': ['0294'], '0739': ['2267'], '0594': ['0605'], '0333': ['4566'], '4566': ['0333'] }
 export function zielgewicht(x: Slot, d: Pick<Daten, 'workouts' | 'fest'> & { stufen?: Daten['stufen'] }, heute: string): Ziel {
   const u = UE[x.id]
   if (!u || !u.inc) return { w: 0, alt: 0, grund: 'ohne', text: 'Ohne Zusatzgewicht. Steigere die Wiederholungen.' }

@@ -8,7 +8,7 @@ export function IsWork({ v }: { v: V }) {
     <div style={{ padding: '28px 16px 10px', display: 'flex', alignItems: 'center', gap: 12 }}>
       <button style={{ ...S.round }} aria-label="Training verlassen" onClick={v.leaveWork}><Ic n="x" /></button>
       <div style={{ flex: 1 }}>
-        <b style={{ fontWeight: 600 }}>{'Einheit '}{v.unit}</b>
+        <b style={{ fontWeight: 600 }}>{'Einheit '}{v.unit}{v.workName ? ', ' + v.workName : ''}</b>
         <div style={{ ...S.muted, fontSize: 15 }}>{v.doneSets}{' von '}{v.allSets}{' Sätzen'}</div>
       </div>
       <button style={{ ...S.round }} aria-label="Mit dem Coach sprechen" onClick={v.openTalk}><Ic n="mic" s={22} /></button>
@@ -31,6 +31,7 @@ export function IsWork({ v }: { v: V }) {
         {!!v.cur.v && <div style={{ color: v.acc, fontSize: 18, fontWeight: 500, marginTop: 4 }}>{v.cur.v}</div>}
         <div style={{ ...S.muted, marginTop: 4 }}>{v.cur.m}{'. Ziel: '}{v.cur.scheme}<br />{'Pause '}{v.pauseNow}{' min. '}{v.pauseWhy}</div>
         <button onClick={v.showCur} style={{ ...S.ghost, marginTop: 12, display: 'inline-flex', alignItems: 'center', gap: 8 }}><svg width={18} height={18} viewBox="0 0 24 24" fill={v.acc} aria-hidden="true"><path d="M7 4l13 8-13 8z" /></svg>Ausführung ansehen</button>
+        {!!v.tauschWork && <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>{!!v.besetzt && <button onClick={v.besetzt} style={{ ...S.ghost, flex: 1 }}>Besetzt, später</button>}<button onClick={v.tauschWork} style={{ ...S.ghost, flex: 1 }}>Andere Übung</button></div>}
       </div>
       <div style={{ background: '#181B18', borderRadius: 14, padding: '12px 16px', fontSize: 15 }}>{(v.cur.tip ?? []).map(([t, x]: [string, string]) => <div key={t}><span style={{ ...S.muted }}>{t}: </span>{x}</div>)}{!!v.cur.warum && <div style={{ ...S.muted, marginTop: 6 }}>{v.cur.warum}</div>}</div>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>

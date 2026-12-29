@@ -12,7 +12,11 @@ const I: Record<string, string> = {
   spark: 'M13 3L5 14h6l-1 7 8-11h-6z',
   gear: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 9.500a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5M9 19.500a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5',
   mic: 'M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3M6 11a6 6 0 0 0 12 0M12 17v4',
-  vor: 'M9 5l7 7-7 7'
+  vor: 'M9 5l7 7-7 7',
+  hoch: 'M12 19V5M6 11l6-6 6 6',
+  runter: 'M12 5v14M6 13l6 6 6-6',
+  tausch: 'M4 8h14l-4-4M20 16H6l4 4',
+  bild: 'M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M15.5 9.500h.01'
 }
 export const Ic = ({ n, s = 22 }: { n: string; s?: number }) => <svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ flex: 'none' }}><path d={I[n]} /></svg>
 

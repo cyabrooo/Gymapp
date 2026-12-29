@@ -86,6 +86,11 @@ export function IsOnb({ v }: { v: V }) {
           <div style={{ ...S.seg }}>
             {v.dayOpts.map((q: V, i: number) => <button key={i} onClick={q.tap} aria-pressed={q.on} style={{ ...S.segb, background: q.bg, color: q.fg }}>{q.t}</button>)}
           </div>
+          <h2 style={{ ...S.h3 }}>Split</h2>
+          <div style={{ ...S.wrap }}>
+            {v.splitOpts.map((q: V, i: number) => <button key={i} onClick={q.tap} aria-pressed={q.on} style={{ ...S.chip, background: q.bg, color: q.fg }}>{q.t}</button>)}
+          </div>
+          <p style={{ ...S.muted, margin: 0, fontSize: 15 }}>{v.splitInfo}</p>
           <h2 style={{ ...S.h3 }}>Dauer pro Einheit</h2>
           <div style={{ ...S.seg }}>
             {v.durs.map((q: V, i: number) => <button key={i} onClick={q.tap} aria-pressed={q.on} style={{ ...S.segb, background: q.bg, color: q.fg }}>{q.t}</button>)}

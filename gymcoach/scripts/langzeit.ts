@@ -7,7 +7,7 @@ import { G } from '../src/geraet/bruecke.ts'
 import { abstand, alsDatum, plus, tag } from '../src/kern/datum.ts'
 import { aktuell, tagSumme, ziele } from '../src/kern/ernaehrung.ts'
 import { variante } from '../src/kern/ausfuehrung.ts'
-import { EINHEITEN, baueplan, heutigePlan, wdh } from '../src/kern/plan.ts'
+import { EINHEITEN, baueplan, danach, heutigePlan, wdh } from '../src/kern/plan.ts'
 import { pruefeAktion } from '../src/kern/pruefer.ts'
 import { blockFaellig, tauschVorschlag } from '../src/kern/langfrist.ts'
 import { zielgewicht } from '../src/kern/steigerung.ts'
@@ -57,7 +57,7 @@ async function lebe(p: Person, wochen: number): Promise<string> {
   let kg = d.profil.kg, kosten = 0, rufe = 0, fehler = 0
   const u = { d: () => d, buchen: (v: Daten['verbrauch']) => { kosten = v.T; rufe++; d = { ...d, verbrauch: v } }, jetzt: uhr }, o: string[] = [`# ${p.name}`, '']
   const kraft: Record<string, number> = {}, name = (id: string) => UE[id]?.n ?? id, st = (id: string) => kraft[id] ??= basis(id) * p.start * (1 + streu(.12))
-  const zeile = (e: 'A' | 'B' | 'C') => `${e}: ` + d.plan[e].map(x => `${name(x.id)}${x.v ? ` (${variante(x.id, x.v)?.n})` : ''} ${x.s}×${x.lo}-${x.hi}`).join('; ')
+  const zeile = (e: (typeof EINHEITEN)[number]) => `${e}: ` + d.plan[e].map(x => `${name(x.id)}${x.v ? ` (${variante(x.id, x.v)?.n})` : ''} ${x.s}×${x.lo}-${x.hi}`).join('; ')
   const titel = (a: Aktion) => a.typ === 'tausch' ? `Tausch ${a.einheit}: ${name(a.alt)} → ${name(a.neu)}` : a.typ === 'saetze' ? `${a.einheit}: ${name(a.id)} ${a.s} Sätze` : a.typ === 'wdh' ? `${a.einheit}: ${name(a.id)} ${a.lo}-${a.hi} Wdh.` : a.typ === 'ausfuehrung' ? `${a.einheit}: ${name(a.id)}, ${variante(a.id, a.v)?.n}` : a.typ === 'kalorien' ? `Kalorien ${a.delta > 0 ? '+' : ''}${a.delta}` : a.typ
   const setze = (a: Aktion, at: number) => {
     if (!pruefeAktion(a, d, 2027).ok) return
@@ -88,7 +88,7 @@ async function lebe(p: Person, wochen: number): Promise<string> {
           return { id: x.id, ...(x.v === undefined ? {} : { v: x.v }), sets }
         })
         d.workouts.push({ d: heute, start: uhr(), end: uhr() + 55 * 6e4, unit: d.naechste, modus: d.reise ? 'reise' : d.kurz ? 'kurz' : 'voll', entries }); d.fest = {}
-        d.naechste = ({ A: 'B', B: 'C', C: 'A' } as const)[d.naechste]
+        d.naechste = danach(d.plan, d.naechste)
         const n = tauschVorschlag(d, heute); if (n) { d.vorschlag = n; d.tauschAm = heute }
       }
       if (t < 6) heute = plus(heute, 1)

@@ -1,14 +1,9 @@
-/* Pläne: drei Ganzkörper-Einheiten im Wechsel. Den Plan baut die KI oder die Person selbst, baueplan ist nur die Vorlage auf Wunsch. */
+/* Pläne: bis zu fünf Einheiten im Wechsel, aufgeteilt nach kern/split.ts. Den Plan baut die KI oder die Person selbst, baueplan ist nur die Vorlage auf Wunsch. */
 import type { Daten, EinheitName, PausenArt, Profil, Slot } from './typen.ts'
+import { NAMEN, SPLITS, leererPlan, teile } from './split.ts'
 import { GRUPPEN, UE, UEBUNGEN, abgelehnt, passtGeraet, type Muster, type Stelle, type Uebung } from './uebungen.ts'
 
-export const EINHEITEN: EinheitName[] = ['A', 'B', 'C']
-/* Reihenfolge zählt: Die Kurzversion nimmt die ersten drei Übungen. */
-const MUSTER: Record<EinheitName, Muster[]> = {
-  A: ['knie', 'druck', 'zugh', 'beuger', 'seit', 'bauch', 'waden'],
-  B: ['huefte', 'ueberkopf', 'zugv', 'strecker', 'bizeps', 'waden', 'bauch'],
-  C: ['knie', 'zugv', 'schraeg', 'gesaess', 'trizeps', 'hinten', 'bauch']
-}
+export const EINHEITEN: EinheitName[] = NAMEN
 /* Fehlt für ein Muster jedes Gerät, darf das verwandte einspringen. */
 const ERSATZ: Partial<Record<Muster, Muster[]>> = { zugv: ['zugh'], schraeg: ['druck'], ueberkopf: ['schraeg', 'seit'], beuger: ['huefte'], strecker: ['knie'], hinten: ['zugh'], gesaess: ['huefte'], huefte: ['gesaess', 'beuger'], abd: ['gesaess'] }
 const FOKUS: Record<number, Muster[]> = { 1: ['gesaess', 'huefte', 'abd', 'knie'], 2: ['druck', 'schraeg', 'ueberkopf', 'zugh', 'zugv', 'seit'] }
@@ -26,16 +21,17 @@ export function geeignet(p: Profil, off: number | null = null): Uebung[] {
 
 /** bekannt: Übungen aus dem Verlauf, die bei gleicher Eignung zuerst kommen. */
 export function baueplan(p: Profil, bekannt: Set<string> = new Set()): Record<EinheitName, Slot[]> {
-  const frei = geeignet(p), wie: Record<string, number> = {}, plan = { A: [], B: [], C: [] } as Record<EinheitName, Slot[]>
+  const frei = geeignet(p), wie: Record<string, number> = {}, plan = leererPlan()
   const anzahl = uebungszahl(p)
-  for (const e of EINHEITEN) {
-    const heute = new Set<string>()
-    let ms = MUSTER[e].slice(0, anzahl)
-    if (p.fokus === 1 && e === 'A') ms = ms.map(m => m === 'seit' ? (frei.some(u => u.mu === 'abd') ? 'abd' : 'gesaess') : m)
-    if (p.fokus === 2 && e === 'B') ms = ms.map(m => m === 'waden' ? 'seit' : m)
+  for (const [i, teil] of teile(p).entries()) {
+    const e = EINHEITEN[i], heute = new Set<string>(), voll = !teil.darf.length
+    let ms = teil.ms.slice(0, anzahl)
+    if (voll && p.fokus === 1 && e === 'A') ms = ms.map(m => m === 'seit' ? (frei.some(u => u.mu === 'abd') ? 'abd' : 'gesaess') : m)
+    if (voll && p.fokus === 2 && e === 'B') ms = ms.map(m => m === 'waden' ? 'seit' : m)
     for (const m of ms) {
       let u: Uebung | undefined
       for (const q of [m, ...(ERSATZ[m] ?? [])]) {
+        if (!voll && !teil.darf.includes(q)) continue
         const c = frei.filter(x => x.mu === q && !heute.has(x.id))
         // erst mit Gerät, dann noch nicht im Plan, dann aus dem Verlauf bekannt, dann Katalogfolge
         c.sort((a, b) => Number(!a.g.length) - Number(!b.g.length) || (wie[a.id] ?? 0) - (wie[b.id] ?? 0) || Number(bekannt.has(b.id)) - Number(bekannt.has(a.id)))
@@ -46,17 +42,33 @@ export function baueplan(p: Profil, bekannt: Set<string> = new Set()): Record<Ei
       const [lo, hi] = wdh(u.art, p.goal)
       plan[e].push({ id: u.id, s: Math.min(4, saetze(u.art, p.exp) + (FOKUS[p.fokus]?.includes(u.mu) && p.exp > 0 && u.art <= 1 ? 1 : 0)), lo, hi, art: u.art, v: 0 })
     }
+    if (!voll) plan[e].sort((a, b) => Math.min(a.art, 2) - Math.min(b.art, 2)) // große Übungen zuerst, solange die Kraft frisch ist
   }
   return plan
 }
 
+/** Einheiten mit Übungen. Ein mitgebrachter Plan hat manchmal nur zwei. */
+export const belegt = (plan: Daten['plan']): EinheitName[] => { const l = EINHEITEN.filter(e => plan[e].length); return l.length ? l : ['A'] }
+/** Einheiten, die man sehen und füllen kann: mit Übungen oder mit Namen. Ohne Plan die des gewählten Splits. */
+export const einheiten = (d: Pick<Daten, 'plan' | 'planTitel' | 'profil'>): EinheitName[] => { const l = EINHEITEN.filter(e => d.plan[e].length || d.planTitel[e]); return l.length ? l : EINHEITEN.slice(0, teile(d.profil).length) }
+/** Faktor von „alle Einheiten einmal“ auf eine Woche. */
+export const proWoche = (plan: Daten['plan'], tage: number): number => tage / belegt(plan).length
+export const danach = (plan: Daten['plan'], e: EinheitName): EinheitName => { const l = belegt(plan), n = EINHEITEN.indexOf(e); return l.find(x => EINHEITEN.indexOf(x) > n) ?? l[0] }
 export const planLeer = (d: Pick<Daten, 'plan'>): boolean => EINHEITEN.every(e => !d.plan[e].length)
 
 /** Neue Zeile fürs Zusammenstellen von Hand, mit üblichen Startwerten. */
 export const neuerSlot = (u: Uebung, p: Profil): Slot => { const [lo, hi] = wdh(u.art, p.goal); return { id: u.id, s: saetze(u.art, p.exp), lo, hi, art: u.art, v: 0 } }
-/** Was einer von Hand gebauten Einheit für ein Ganzkörpertraining noch fehlt. */
-export const luecken = (l: Slot[], p: Profil): string[] => ([['große Beinübung', ['knie', 'huefte', 'gesaess']], ['Druckübung', ['druck', 'schraeg', 'ueberkopf']], ['Zugübung', ['zugh', 'zugv']]] as [string, Muster[]][])
-  .filter(([, m]) => geeignet(p).some(u => m.includes(u.mu)) && !l.some(x => m.includes(UE[x.id]?.mu))).map(([n]) => n)
+/** Was einer von Hand gebauten Einheit fehlt. Eigene Namen kennt die App nicht, dann schweigt sie. */
+export function luecken(l: Slot[], p: Profil, titel = ''): string[] {
+  const q = SPLITS.flatMap(s => s.teile(4)).find(x => x.t === titel)
+  return !q ? [] : q.muss.filter(([, m]) => geeignet(p).some(u => m.includes(u.mu)) && !l.some(x => m.includes(UE[x.id]?.mu))).map(([n]) => n)
+}
+
+/** Alles, was statt dieser Übung ginge: gleiches Bewegungsmuster zuerst, dann gleiche Muskeln, dann der Rest. */
+export function tauschliste(id: string | null, p: Profil, nicht: string[] = [], off: number | null = null): { n: string; l: Uebung[] }[] {
+  const u = id ? UE[id] : undefined, f = geeignet(p, off).filter(x => x.id !== id && !nicht.includes(x.id)), nah = u ? f.filter(x => x.mu === u.mu || (ERSATZ[u.mu] ?? []).includes(x.mu) || x.p.some(g => u.p.includes(g))).sort((a, b) => Number(b.mu === u.mu) - Number(a.mu === u.mu)) : []
+  return [{ n: 'Passt am besten', l: nah }, ...GRUPPEN.slice(1).map(n => ({ n, l: f.filter(x => x.p[0] === n && !nah.includes(x)) }))].filter(x => x.l.length)
+}
 
 export function alternative(id: string, p: Profil, nicht: string[] = [], off: number | null = null): Uebung | null {
   const u = UE[id]

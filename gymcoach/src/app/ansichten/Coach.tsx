@@ -94,7 +94,7 @@ export function IsCoach({ v }: { v: V }) {
           <div style={{ color: v.acc, fontWeight: 500 }}>Vorschlag, braucht dein OK</div>
           <div style={{ fontSize: 20, fontWeight: 600, margin: '6px 0' }}>{v.vorT}</div>
           <p style={{ margin: '0 0 14px' }}>{v.vorD}</p>
-          {v.vorPlan.map((e: V) => <details key={e.t} open={e.t === 'Einheit A'} style={{ borderTop: '1px solid #333833', padding: '4px 0 10px' }}>
+          {v.vorPlan.map((e: V) => <details key={e.t} open={e.auf} style={{ borderTop: '1px solid #333833', padding: '4px 0 10px' }}>
             <summary style={{ minHeight: 44, display: 'flex', alignItems: 'center', fontWeight: 600 }}>{e.t}</summary>
             {e.l.map((x: V) => <div key={x.n} style={{ display: 'flex', gap: 12, padding: '5px 0' }}><span style={{ flex: 1 }}>{x.n}<br /><span style={{ color: v.acc, fontSize: 15 }}>{x.v}</span></span><span style={{ ...S.num, fontSize: 18 }}>{x.s}</span></div>)}
           </details>)}
@@ -103,12 +103,14 @@ export function IsCoach({ v }: { v: V }) {
             <button onClick={v.decline} style={{ ...S.primary, flex: 1, background: '#333833', color: '#F3F5F0' }}>Behalten</button>
           </div>
         </div>}
-      {v.msgs.map((m: V, i: number) => <div key={i} style={{ alignSelf: m.side, maxWidth: 300, borderRadius: 18, padding: '12px 16px', background: m.bg, color: m.fg }}>{m.t}{!!m.tag && <div style={{ ...S.muted, fontSize: 14, marginTop: 6 }}>{m.tag}</div>}{!!m.src && <button onClick={v.openSources} style={{ ...S.link, display: 'block', padding: 0, color: v.acc, textAlign: 'left' }}>{'Quelle: '}{m.src}</button>}{!!m.akt && <button onClick={m.aktGo} style={{ ...S.ghost, marginTop: 10, width: '100%', background: v.acc, color: '#10140A' }}>{m.akt}</button>}</div>)}
+      {v.msgs.map((m: V, i: number) => <div key={i} style={{ alignSelf: m.side, maxWidth: 300, borderRadius: 18, padding: '12px 16px', background: m.bg, color: m.fg }}>{!!m.bilder && <div style={{ ...S.muted, fontSize: 14, marginBottom: 4 }}>{m.bilder}</div>}{m.t}{!!m.tag && <div style={{ ...S.muted, fontSize: 14, marginTop: 6 }}>{m.tag}</div>}{!!m.src && <button onClick={v.openSources} style={{ ...S.link, display: 'block', padding: 0, color: v.acc, textAlign: 'left' }}>{'Quelle: '}{m.src}</button>}{!!m.akt && <button onClick={m.aktGo} style={{ ...S.ghost, marginTop: 10, width: '100%', background: v.acc, color: '#10140A' }}>{m.akt}</button>}</div>)}
       {!!v.denkt && <div role="status" style={{ alignSelf: 'flex-start', borderRadius: 18, padding: '12px 16px', background: '#181B18', color: '#A3AA9E' }}>Ich prüfe deine Daten …</div>}
       {!!v.quick.length && <div style={{ ...S.wrap }}>
         {v.quick.map((q: V, i: number) => <button key={i} onClick={q.tap} style={{ ...S.chip, background: '#232723', color: '#F3F5F0' }}>{q.t}</button>)}
       </div>}
+      {!!v.anh.length && <div style={{ display: 'flex', gap: 8 }}>{v.anh.map((q: V, i: number) => <div key={i} style={{ position: 'relative' }}><img src={q.b} alt={'Bild ' + (i + 1)} style={{ width: 72, height: 72, objectFit: 'cover', borderRadius: 12, display: 'block' }} /><button onClick={q.weg} aria-label={'Bild ' + (i + 1) + ' entfernen'} style={{ ...S.round, position: 'absolute', top: -8, right: -8, width: 32, height: 32, background: '#333833' }}><Ic n="x" s={16} /></button></div>)}</div>}
       <div style={{ display: 'flex', gap: 8 }}>
+        <button onClick={v.anhGo} aria-label="Bild anhängen" style={{ width: 48, height: 52, flex: 'none', border: 0, borderRadius: 14, background: '#333833', color: '#F3F5F0', display: 'grid', placeItems: 'center', padding: 0 }}><Ic n="bild" s={22} /></button>
         <input aria-label="Frage an den Coach" value={v.draft} onChange={v.setDraft} onKeyDown={v.taste} enterKeyHint="send" placeholder={v.dicPh} style={{ ...S.input, flex: 1, minWidth: 0 }} />
         <button onClick={v.dicTap} aria-label={v.dicL} aria-pressed={v.dic} style={{ width: 52, height: 52, flex: 'none', border: 0, borderRadius: 14, background: v.dicBg, color: v.dicFg, display: 'grid', placeItems: 'center' }}>
           {!!v.dicOff && <Ic n="mic" s={22} />}

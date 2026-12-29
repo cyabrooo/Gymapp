@@ -1,4 +1,5 @@
 import { S } from '../stil.ts'
+import { PlanBearbeiten } from './BlattPlan.tsx'
 import { Ic, PlanKarte } from '../teile.tsx'
 import type { V } from '../ansicht.ts'
 
@@ -14,15 +15,16 @@ export function IsPlan({ v }: { v: V }) {
     {!!v.isKraft && <>
       <PlanKarte k={v.planKarte} acc={v.acc} />
       <div style={{ ...S.seg }}>
-        {v.units.map((q: V, i: number) => <button key={i} onClick={q.tap} aria-pressed={q.on} style={{ ...S.segb, background: q.bg, color: q.fg }}>{'Einheit '}{q.t}</button>)}
+        {v.units.map((q: V, i: number) => <button key={i} onClick={q.tap} aria-pressed={q.on} aria-label={q.l} style={{ ...S.segb, background: q.bg, color: q.fg }}>{q.t}</button>)}
       </div>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
-        <span style={{ fontSize: 18, fontWeight: 600 }}>{v.unitTitle}</span>
+        <span><span style={{ fontSize: 18, fontWeight: 600 }}>{v.unitName || v.unitTitle}</span>{!!v.unitName && <><br /><span style={{ ...S.muted, fontSize: 15 }}>{v.unitTitle}</span></>}</span>
         <span style={{ ...S.muted }}>{v.unitMin}{' min'}</span>
       </div>
-      <div style={{ ...S.seg }}>
+      {!v.pe && <div style={{ ...S.seg }}>
         {v.pviews.map((q: V, i: number) => <button key={i} onClick={q.tap} aria-pressed={q.on} style={{ ...S.segb, background: q.bg, color: q.fg }}>{q.t}</button>)}
-      </div>
+      </div>}
+      {!!v.pe && <PlanBearbeiten v={v} />}
       {!!v.pvMus && <>
         <div style={{ ...S.card, display: 'flex', flexDirection: 'column', gap: 12 }}>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'space-between' }}>
@@ -57,7 +59,7 @@ export function IsPlan({ v }: { v: V }) {
         <p style={{ margin: 0, fontSize: 15, ...S.muted }}>{v.mHelp}{' '}{v.mNo}</p>
         <p style={{ margin: 0, fontSize: 12, lineHeight: 1.4, ...S.muted }}>Figur in Blender erstellt. Körperdaten: BodyParts3D © DBCLS und HuBMAP Human Reference Atlas (<a href="https://creativecommons.org/licenses/by/4.0/deed.de" target="_blank" rel="noopener" style={{ color: 'inherit' }}>CC BY 4.0</a>{'), MakeHuman (CC0), über '}<a href="https://github.com/MervinR07/open-anatomy-3d" target="_blank" rel="noopener" style={{ color: 'inherit' }}>open-anatomy-3d</a>. Bearbeitet: geglättet, angezogen, Muskeln ergänzt.</p>
       </>}
-      {!!v.pvEx && <>
+      {!!v.pvEx && !v.pe && <>
         {!!v.planDa && <div style={{ ...S.muted, fontSize: 15, marginTop: -4 }}>{v.vorher}</div>}
         {!!v.exs.length && <div style={{ background: '#181B18', borderRadius: 16, padding: '2px 16px' }}>
           {v.exs.map((e: V, i: number) => <button key={i} onClick={e.open} style={{ width: '100%', border: 0, borderTop: e.line, background: 'transparent', color: 'inherit', font: 'inherit', textAlign: 'left', minHeight: 66, padding: '10px 0', display: 'flex', alignItems: 'center', gap: 12 }}>
@@ -69,10 +71,14 @@ export function IsPlan({ v }: { v: V }) {
           </button>)}
         </div>}
         {!!v.planFehlt && <p style={{ margin: 0, fontSize: 15, color: '#FFB13D' }}>{v.planFehlt}</p>}
+        {!!v.kannPe && <button onClick={v.peAn} style={{ ...S.ghost, width: '100%' }}>Plan bearbeiten</button>}
         {!!v.kannDazu && <button onClick={v.planDazu} style={{ ...S.ghost, width: '100%' }}>{v.dazuT}</button>}
         {!!v.planGrund && <div style={{ ...S.card }}><b style={{ fontWeight: 600 }}>So hat dein Coach geplant</b><p style={{ margin: '6px 0 0', fontSize: 15 }}>{v.planGrund}</p></div>}
       </>}
-      {!!v.unlocked && !!v.exs.length && <button onClick={v.startWorkout} style={{ ...S.primary, background: v.acc }}>{'Einheit '}{v.unit}{' starten'}</button>}
+      {!!v.unlocked && !v.pe && !!v.exs.length && <button onClick={v.startWorkout} style={{ ...S.primary, background: v.acc }}>{'Einheit '}{v.unit}{' starten'}</button>}
+      {!v.pe && <div style={{ background: '#181B18', borderRadius: 16, padding: '2px 16px' }}>
+        {([['Split wählen', v.splitZeile, v.splitAuf], ['Plan mitbringen', 'Aus Hevy, Screenshots oder Text', v.planHolen], ...(v.planDa ? [['Plan bewerten lassen', 'Umfang, Lücken und was du zuerst ändern solltest', v.planBewerten]] : []), ...(v.planVorher ? [['Vorigen Plan zurückholen', 'Der letzte Plan ist noch gespeichert', v.planVorher]] : [])] as [string, string, () => void][]).map(([t, d, tap], i) => <button key={t} onClick={tap} style={{ width: '100%', border: 0, borderTop: i ? '1px solid #2B302B' : '0', background: 'transparent', color: 'inherit', font: 'inherit', textAlign: 'left', minHeight: 58, padding: '8px 0', display: 'flex', alignItems: 'center', gap: 10 }}><span style={{ flex: 1 }}><span style={{ fontWeight: 500 }}>{t}</span><br /><span style={{ ...S.muted, fontSize: 14 }}>{d}</span></span><Ic n="vor" s={18} /></button>)}
+      </div>}
       <div style={{ display: 'flex', gap: 10 }}>
         <button onClick={v.askChange} style={{ ...S.ghost, flex: 1 }}>Coach fragen</button>
         {!!v.planDa && <button onClick={v.planNeu} style={{ ...S.ghost, flex: 1 }}>Plan neu erstellen</button>}

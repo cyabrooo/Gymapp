@@ -1,5 +1,6 @@
 /* Datenmodell der App. Alles liegt in einem Dokument auf dem Handy (geraet/speicher.ts). */
-export type EinheitName = 'A' | 'B' | 'C'
+export type EinheitName = 'A' | 'B' | 'C' | 'D' | 'E'
+export type PlanTitel = Partial<Record<EinheitName, string>>
 export type MahlzeitName = 'Frühstück' | 'Mittagessen' | 'Abendessen' | 'Snacks'
 export const MAHLZEITEN: MahlzeitName[] = ['Frühstück', 'Mittagessen', 'Abendessen', 'Snacks']
 
@@ -14,6 +15,7 @@ export interface Profil {
   kg: number
   exp: number // 0 Anfang, 1 Wiedereinstieg, 2 regelmäßig
   days: number
+  split: number // 0 der Coach entscheidet, 1 bis 5 siehe kern/split.ts
   dur: number
   fokus: number // 0 ausgewogen, 1 Gesäß und Beine, 2 Oberkörper
   gear: Record<number, boolean>
@@ -46,7 +48,7 @@ export interface Vorrat { id: number; n: string; per: Naehr; total: number; left
 
 export interface Cardio { d: string; at: number; dev: string; m: number; r: string; auf?: boolean }
 export interface Gewicht { d: string; w: number; at: number; src: 'hand' | 'waage' | 'import' }
-export interface Nachricht { me: boolean; t: string; src?: string; tag?: string; at: number; akt?: Aktion | null }
+export interface Nachricht { me: boolean; t: string; src?: string; tag?: string; at: number; akt?: Aktion | null; bilder?: number }
 export interface Merkposten { t: string; at: number }
 
 /* Was die KI vorschlagen darf. Mehr gibt es nicht, und jede Aktion läuft durch kern/pruefer.ts. */
@@ -59,7 +61,7 @@ export type Aktion =
   | { typ: 'reise'; grund: string }
   | { typ: 'kalorien'; delta: number; grund: string }
   | { typ: 'rezepte'; grund: string }
-  | { typ: 'plan'; plan: Record<EinheitName, Slot[]>; grund: string }
+  | { typ: 'plan'; plan: Record<EinheitName, Slot[]>; titel?: PlanTitel; grund: string }
 
 export interface Anpassung { at: number; t: string; id?: string; altW?: number; neuW?: number; gesehen?: boolean; zurueck?: { e: EinheitName; x: Slot } } // zurueck: Zeile im Plan vor der Änderung
 export type Lage = 'auf_kurs' | 'zu_langsam' | 'zu_schnell' | 'unklar'
@@ -72,6 +74,8 @@ export interface Einstellungen {
   pm: number; restDef: number
   sec: { lock: boolean; shot: boolean }
   share: Record<number, boolean>
+  shareV: number // 2: alles freigegeben ist der Anfangszustand, 1: gerade umgestellt, noch nicht gesagt
+  geduld: number // wie lange der Coach beim Sprechen wartet, siehe kern/ohr.ts
   kis: { ask: boolean; zdr: boolean }
   modell: number
   capT: string; capV: string
@@ -102,6 +106,9 @@ export interface Daten {
   bloecke: number // abgeschlossene Blöcke
   planVon: '' | 'ki' | 'hand' | 'regel' // leer: Stand vor 1.2, dann war es der Regelplan
   planGrund: string
+  planTitel: PlanTitel // Name je Einheit, etwa „Push“ oder „GK A“
+  planHand: boolean // von Hand geändert, seit der Plan steht
+  planAlt: { plan: Record<EinheitName, Slot[]>; planVon: Daten['planVon']; planGrund: string; planTitel: PlanTitel; planHand: boolean } | null // der Plan davor, zum Zurückholen
   workouts: Workout[]
   cardio: Cardio[]
   gewicht: Gewicht[]
@@ -131,10 +138,10 @@ export interface Daten {
 
 export const leereDaten = (jahr: number): Daten => ({
   v: 1,
-  profil: { fertig: false, health: {}, cleared: false, goal: 0, sex: 0, jahr: jahr - 30, cm: 175, kg: 75, exp: 1, days: 3, dur: 60, fokus: 0, gear: { 0: true, 1: true, 2: true, 3: true, 4: true, 6: true }, dislikes: '', diet: 0, allergy: {}, wks: 8, why: '', life: {}, start: '', startKg: 0 },
-  plan: { A: [], B: [], C: [] }, naechste: 'A', reise: false, kurz: false, vol: 0, kadj: 0, kadjAm: '', off: null, fest: {}, laufend: null, lauf: null, heuteModus: null, kiPlanAm: '', tauschAm: '', blockAm: '', bloecke: 0, planVon: '', planGrund: '',
+  profil: { fertig: false, health: {}, cleared: false, goal: 0, sex: 0, jahr: jahr - 30, cm: 175, kg: 75, exp: 1, days: 3, split: 0, dur: 60, fokus: 0, gear: { 0: true, 1: true, 2: true, 3: true, 4: true, 6: true }, dislikes: '', diet: 0, allergy: {}, wks: 8, why: '', life: {}, start: '', startKg: 0 },
+  plan: { A: [], B: [], C: [], D: [], E: [] }, naechste: 'A', reise: false, kurz: false, vol: 0, kadj: 0, kadjAm: '', off: null, fest: {}, laufend: null, lauf: null, heuteModus: null, kiPlanAm: '', tauschAm: '', blockAm: '', bloecke: 0, planVon: '', planGrund: '', planTitel: {}, planHand: false, planAlt: null,
   workouts: [], cardio: [], gewicht: [], schlaf: {}, vitals: {}, essen: {}, vorrat: [], buch: [], ideen: [], einkauf: [], eigen: [], zuletzt: [], chat: [], akte: [], anpassungen: [], vorschlag: null, abgelehnt: [],
   check: { wk: Array(9).fill(null), iv: 0, note: '', offen: false }, protokolle: [], stufen: {}, ansagen: [], auswertung: null, eigeneUeb: [],
-  einst: { akzent: '#B6F03C', fig: 0, stimme: 0, stimmeId: {}, ton: 0, tms: { snd: true, lock: true, vib: true }, pm: 0, restDef: 120, sec: { lock: true, shot: true }, share: { 0: true, 1: true }, kis: { ask: true, zdr: true }, modell: 0, capT: '3', capV: '4', rm: { on: true, again: true }, rd: 0, rt2: 2, dev: 0, pers: 1, laut: true, extra: {}, uhr: false },
+  einst: { akzent: '#B6F03C', fig: 0, stimme: 0, stimmeId: {}, ton: 0, tms: { snd: true, lock: true, vib: true }, pm: 0, restDef: 120, sec: { lock: true, shot: true }, share: { 0: true, 1: true, 2: true, 3: true, 4: true }, shareV: 2, geduld: 1, kis: { ask: true, zdr: true }, modell: 0, capT: '3', capV: '4', rm: { on: true, again: true }, rd: 0, rt2: 2, dev: 0, pers: 1, laut: true, extra: {}, uhr: false },
   verbrauch: { monat: '', T: 0, V: 0 }
 })

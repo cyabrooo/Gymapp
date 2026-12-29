@@ -45,6 +45,8 @@ export function IsSettings({ v }: { v: V }) {
           {v.voices.map((q: V, i: number) => <button key={i} onClick={q.tap} aria-pressed={q.on} style={{ ...S.segb, background: q.bg, color: q.fg }}>{q.t}</button>)}
         </div>
         <button onClick={v.voiceTest} style={{ ...S.ghost }}>Probehören</button>
+        <div>So lange warte ich, wenn du beim Sprechen Pause machst</div>
+        <div style={{ ...S.seg }}>{v.geduld.map((q: V) => <button key={q.t} onClick={q.tap} aria-pressed={q.on} style={{ ...S.segb, fontSize: 15, padding: 0, background: q.bg, color: q.fg }}>{q.t}</button>)}</div>
         {!!v.hatStimmen && <div style={{ ...S.wrap }}>
             {v.stimmen.map((q: V, i: number) => <button key={i} onClick={q.tap} aria-pressed={q.on} style={{ ...S.chip, fontSize: 15, padding: '0 12px', background: q.bg, color: q.fg }}>{q.t}</button>)}
           </div>}

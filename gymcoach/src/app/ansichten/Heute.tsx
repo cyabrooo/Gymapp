@@ -23,6 +23,7 @@ export function IsToday({ v }: { v: V }) {
         <button onClick={v.openTalk} style={{ ...S.ghost, display: 'inline-flex', alignItems: 'center', gap: 8 }}><Ic n="mic" s={18} />Sprechen</button>
       </div>
     </div>
+    <div style={{ display: 'flex', gap: 8 }}>{v.schnell.map((q: V) => <button key={q.t} onClick={q.tap} style={{ ...S.ghost, flex: 1, padding: '10px 2px 8px', fontSize: 14, background: '#181B18', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4 }}><span style={{ color: v.acc, display: 'grid' }}><Ic n={q.i} s={20} /></span>{q.t}</button>)}</div>
     <PlanKarte k={v.planKarte} acc={v.acc} />
     {!v.ohnePlan && <div style={{ background: v.acc, color: '#10140A', borderRadius: 20, padding: 18 }}>
       <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between' }}>

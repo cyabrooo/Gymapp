@@ -1,7 +1,8 @@
 /* Der Prüfer steht zwischen KI und App. Alles, was die KI liefert, gilt als fremder Text. */
 import { aktuell, ziele } from './ernaehrung.ts'
 import { AUSF } from './ausfuehrung.ts'
-import { bereiche, dauer, geeignet, uebungszahl } from './plan.ts'
+import { bereiche, dauer, geeignet, proWoche, uebungszahl } from './plan.ts'
+import { NAMEN, leererPlan, teile } from './split.ts'
 import { abstand } from './datum.ts'
 import { verlauf } from './steigerung.ts'
 import { STUDIE } from './studien.ts'
@@ -10,7 +11,7 @@ import { UE, abgelehnt, passtGeraet, type Stelle } from './uebungen.ts'
 
 export const text = (x: unknown, max = 600): string => typeof x === 'string' ? x.replace(/[\u0000-\u0008\u000b-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]/g, '').replace(/\s*—\s*/g, ', ').trim().slice(0, max) : ''
 export const feld = (x: unknown): Record<string, unknown> => x && typeof x === 'object' && !Array.isArray(x) ? x as Record<string, unknown> : {}
-const E = (x: unknown): x is EinheitName => x === 'A' || x === 'B' || x === 'C'
+const E = (x: unknown): x is EinheitName => NAMEN.includes(x as EinheitName)
 
 export type Urteil = { ok: true; a: Aktion } | { ok: false; warum: string }
 export function pruefeAktion(x: unknown, d: Daten, jahr: number): Urteil {
@@ -144,15 +145,17 @@ const BEIN = ['knie', 'huefte', 'gesaess'], DRUCK = ['druck', 'schraeg', 'ueberk
 export interface KiPlan { plan: Record<EinheitName, Slot[]>; grund: string }
 /** Der KI-Plan: nur Übungen, Ausführungen und Bereiche aus dem Katalog, ausgewogen, in der gewünschten Zeit. */
 export function pruefePlan(x: unknown, d: Daten, fakten = ''): { plan: KiPlan['plan'] | null; grund: string; fehler: string[] } {
-  const o = feld(x), p = d.profil, liste = geeignet(p, d.off), frei = new Set(liste.map(u => u.id)), fehler: string[] = [], plan = { A: [], B: [], C: [] } as KiPlan['plan'], woche: Record<string, number> = {}, soll = Math.min(uebungszahl(p), liste.length)
+  const o = feld(x), p = d.profil, liste = geeignet(p, d.off), frei = new Set(liste.map(u => u.id)), fehler: string[] = [], plan = leererPlan(), woche: Record<string, number> = {}, T = teile(p)
   // Begründungen sind nur Text: Mit erfundenen Zahlen oder Quellen fallen sie weg, der Plan bleibt
   const sauber = (t: string) => fremdeZahlen(t, fakten).length || /et al\.|doi\.org|pubmed|https?:|studie/i.test(t) || (/\d\s*(kcal|kalorien)/i.test(t)) ? '' : t
-  for (const e of ['A', 'B', 'C'] as const) {
+  for (const [i, teil] of T.entries()) {
+    const e = NAMEN[i], passt = teil.darf.length ? liste.filter(u => teil.darf.includes(u.mu)) : liste, soll = Math.min(uebungszahl(p), passt.length), unten = teil.darf.length ? 2 : 1
     const l = (Array.isArray(o[e]) ? o[e] : []).map(feld), da = new Set<string>()
-    if (Math.abs(l.length - soll) > 1 || !l.length) fehler.push(`Einheit ${e} braucht etwa ${soll} Übungen.`)
+    if (passt.length && (l.length > soll + 1 || l.length < soll - unten || !l.length)) fehler.push(`Einheit ${e} braucht etwa ${soll} Übungen.`)
     for (const q of l) {
       const id = String(q.id), s = Number(q.s), v = Number(q.v), u = UE[id], w = /^(\d+)-(\d+)$/.exec(String(q.wdh)), b = u && w && bereiche(u.art, p.exp).find(([lo, hi]) => lo === Number(w[1]) && hi === Number(w[2]))
       if (!u || !frei.has(id)) { fehler.push(`Übung ${text(id, 12)} ist nicht erlaubt.`); continue }
+      if (teil.darf.length && !teil.darf.includes(u.mu)) { fehler.push(`${u.n} gehört nicht in Einheit ${e} (${teil.t}).`); continue }
       if (da.has(id)) { fehler.push(`${u.n} steht doppelt in Einheit ${e}.`); continue }
       if (!Number.isInteger(s) || s < 2 || s > 4) { fehler.push(`${u.n}: 2 bis 4 Sätze.`); continue }
       if (!Number.isInteger(v) || !AUSF[id]?.[v]) { fehler.push(`${u.n}: Ausführung ${text(String(q.v), 5)} gibt es nicht.`); continue }
@@ -161,10 +164,10 @@ export function pruefePlan(x: unknown, d: Daten, fakten = ''): { plan: KiPlan['p
       da.add(id); plan[e].push({ id, v, s, lo: b[0], hi: b[1], art: u.art, ...(g ? { g } : {}) }); for (const m of u.p) woche[m] = (woche[m] ?? 0) + s
     }
     const hat = (m: string[], f: { id: string }[]) => f.some(y => m.includes(UE[y.id].mu))
-    for (const [m, n] of [[BEIN, 'große Beinübung'], [DRUCK, 'Druckübung'], [ZUG, 'Zugübung']] as [string[], string][]) if (hat(m, liste) && !hat(m, plan[e])) fehler.push(`In Einheit ${e} fehlt eine ${n}.`)
+    for (const [n, m] of teil.muss) if (hat(m, liste) && !hat(m, plan[e])) fehler.push(`In Einheit ${e} fehlt eine ${n}.`)
     if (dauer(plan[e]) > p.dur + 5) fehler.push(`Einheit ${e} dauert etwa ${dauer(plan[e])} Minuten, erlaubt sind ${p.dur}. Nimm Sätze heraus.`)
   }
-  for (const [g, n] of Object.entries(woche)) if (n * p.days / 3 > 20) fehler.push(`${g}: höchstens 20 Sätze pro Woche.`)
+  for (const [g, n] of Object.entries(woche)) if (n * p.days / T.length > 20) fehler.push(`${g}: höchstens 20 Sätze pro Woche.`)
   return { plan: fehler.length ? null : plan, grund: sauber(text(o.grund, 500)), fehler: [...new Set(fehler)] }
 }
 
@@ -188,7 +191,7 @@ export function pruefeAuswertung(x: unknown, d: Daten, jahr: number, heute: stri
     if (b.typ === 'tausch' && !UE[b.neu].p.some(m => UE[b.alt].p.includes(m))) { fehler.push(`${UE[b.neu].n} trainiert andere Muskeln als ${n}.`); continue }
     if (b.typ === 'saetze' && b.s > (d.plan[e].find(y => y.id === id)?.s ?? 0)) {
       if (dauer(d.plan[e].map(y => y.id === id ? { ...y, s: b.s } : y)) > d.profil.dur + 5) { fehler.push(`Einheit ${e} würde zu lang.`); continue }
-      const zuviel = UE[id].p.find(m => (Object.values(d.plan).flat().filter(y => UE[y.id]?.p.includes(m)).reduce((q2, y) => q2 + y.s, 0) + 1) * d.profil.days / 3 > 20)
+      const zuviel = UE[id].p.find(m => (Object.values(d.plan).flat().filter(y => UE[y.id]?.p.includes(m)).reduce((q2, y) => q2 + y.s, 0) + 1) * proWoche(d.plan, d.profil.days) > 20)
       if (zuviel) { fehler.push(`${zuviel}: höchstens 20 Sätze pro Woche.`); continue }
     }
     (b.typ === 'tausch' ? gross : klein).push(b)

@@ -3,7 +3,7 @@
 import type { PausenArt } from './typen.ts'
 
 export const GRUPPEN = ['', 'Brust', 'Schultern', 'Hintere Schulter', 'Bizeps', 'Trizeps', 'Unterarme', 'Bauch', 'Seitlicher Bauch', 'Oberer Rücken', 'Latissimus', 'Unterer Rücken', 'Gesäß', 'Oberschenkel vorn', 'Beinrückseite', 'Innenschenkel', 'Waden', 'Schienbein', 'Hals']
-export const GERAETE = ['Beinpresse', 'Kabelzug', 'Kurzhanteln', 'Brustpresse', 'Latzug', 'Langhantel und Rack', 'Beinbeuger und Strecker', 'Multipresse', 'Kettlebells', 'Rudermaschine', 'Schulterpresse', 'Butterfly', 'Wadenmaschine', 'Hip-Thrust-Maschine', 'Bauchmaschine', 'Abduktorenmaschine']
+export const GERAETE = ['Beinpresse', 'Kabelzug', 'Kurzhanteln', 'Brustpresse', 'Latzug', 'Langhantel und Rack', 'Beinbeuger und Strecker', 'Multipresse', 'Kettlebells', 'Rudermaschine', 'Schulterpresse', 'Butterfly', 'Wadenmaschine', 'Hip-Thrust-Maschine', 'Bauchmaschine', 'Ab- und Adduktorenmaschine', 'Hackenschmidt-Maschine', 'Klimmzugstange und Dip-Station']
 
 export type Muster = 'knie' | 'huefte' | 'druck' | 'schraeg' | 'ueberkopf' | 'zugh' | 'zugv' | 'beuger' | 'strecker' | 'gesaess' | 'seit' | 'hinten' | 'bizeps' | 'trizeps' | 'waden' | 'bauch' | 'abd'
 export type Stelle = 0 | 1 | 2 // Knie, Schulter, Rücken
@@ -66,7 +66,25 @@ export const UEBUNGEN: Uebung[] = [
   U('0597', 'Abduktion an der Maschine', 'Gesäß', 'abd', 'Gesäß', '', [15], 3, 2.5, 5, [], 'Knie kontrolliert nach außen, langsam zurück.'),
   U('1197', 'Kniebeuge ohne Gewicht', 'Beine, Gesäß', 'knie', 'Oberschenkel vorn,Gesäß', 'Innenschenkel', [], 3, 0, 0, [0], 'Drei Sekunden runter, kurz halten, kräftig hoch.', { reise: true }),
   U('0662', 'Liegestütz', 'Brust, Trizeps', 'druck', 'Brust', 'Schultern,Trizeps', [], 3, 0, 0, [1], 'Zu schwer? Hände auf die Bettkante stellen.', { reise: true }),
-  U('3382', 'Rudern unter dem Tisch', 'Rücken, Bizeps', 'zugh', 'Latissimus,Oberer Rücken', 'Hintere Schulter,Bizeps,Unterarme', [], 3, 0, 0, [], 'Nur an einem stabilen, schweren Tisch. Brust zur Kante ziehen.', { reise: true })
+  U('3382', 'Rudern unter dem Tisch', 'Rücken, Bizeps', 'zugh', 'Latissimus,Oberer Rücken', 'Hintere Schulter,Bizeps,Unterarme', [], 3, 0, 0, [], 'Nur an einem stabilen, schweren Tisch. Brust zur Kante ziehen.', { reise: true }),
+  // Ab 1.5: was in mitgebrachten Plänen oft vorkommt. Hinten angehängt, damit die Vorlage gleich bleibt
+  U('0743', 'Hackenschmidt-Kniebeuge', 'Beine, Gesäß', 'knie', 'Oberschenkel vorn,Gesäß', 'Innenschenkel', [16], 0, 5, 10, [0], 'Rücken fest am Polster, Knie folgen den Zehen.'),
+  U('2611', 'Einbeinige Beinpresse', 'Beine, Gesäß', 'knie', 'Oberschenkel vorn,Gesäß', 'Innenschenkel', [0], 0, 5, 5, [0], 'Das freie Bein steht am Boden, Becken bleibt gerade. Wiederholungen pro Seite.', { proSeite: true }),
+  U('0410', 'Bulgarische Kniebeuge', 'Beine, Gesäß', 'knie', 'Oberschenkel vorn,Gesäß', 'Innenschenkel', [2], 0, 1, 2, [0], 'Hinterer Fuß auf der Bank, senkrecht absenken. Wiederholungen pro Seite.', { proSeite: true }),
+  U('0032', 'Kreuzheben', 'Beinrückseite, Gesäß', 'huefte', 'Beinrückseite,Gesäß,Unterer Rücken', 'Oberer Rücken,Unterarme', [5], 0, 2.5, 20, [2], 'Stange dicht am Schienbein, Rücken bleibt gerade.'),
+  U('0047', 'Schrägbankdrücken mit Langhantel', 'Brust, Schultern', 'schraeg', 'Brust,Schultern', 'Trizeps', [5], 1, 2.5, 20, [1], 'Bank etwa 30 Grad, Stange zur oberen Brust.'),
+  U('1479', 'Schräge Brustpresse', 'Brust, Schultern', 'schraeg', 'Brust,Schultern', 'Trizeps', [3], 1, 2.5, 5, [1], 'Schulterblätter hinten am Polster, schräg nach oben drücken.'),
+  U('1269', 'Fliegende am Kabel', 'Brust', 'druck', 'Brust', 'Schultern', [1], 2, 2.5, 5, [1], 'Arme leicht gebeugt, vorn kurz zusammendrücken.'),
+  U('0287', 'Arnold Press', 'Schultern, Trizeps', 'ueberkopf', 'Schultern', 'Trizeps', [2], 1, 1, 2, [1], 'Beim Drücken die Handflächen nach vorn drehen. Gewicht pro Hantel.'),
+  U('0091', 'Schulterdrücken mit Langhantel', 'Schultern, Trizeps', 'ueberkopf', 'Schultern', 'Trizeps', [5], 1, 2.5, 20, [1, 2], 'Bauch fest, Stange dicht am Gesicht vorbei.'),
+  U('0652', 'Klimmzug', 'Rücken, Bizeps', 'zugv', 'Latissimus', 'Oberer Rücken,Bizeps,Unterarme', [17], 1, 0, 0, [1], 'Brust zur Stange, langsam ablassen.'),
+  U('0814', 'Dips', 'Trizeps, Brust', 'trizeps', 'Trizeps,Brust', 'Schultern', [17], 2, 0, 0, [1], 'Nur so tief, wie es sich in der Schulter gut anfühlt.'),
+  U('0333', 'Trizeps-Kickback', 'Trizeps', 'trizeps', 'Trizeps', '', [2], 2, 1, 1, [], 'Oberarm bleibt waagerecht, nur der Unterarm bewegt sich. Gewicht pro Hantel.'),
+  U('4566', 'Trizeps-Kickback am Kabel', 'Trizeps', 'trizeps', 'Trizeps', '', [1], 2, 1.25, 2.5, [], 'Oberarm bleibt ruhig, nur der Unterarm bewegt sich.'),
+  U('0402', 'Curl am Armpolster', 'Bizeps', 'bizeps', 'Bizeps', 'Unterarme', [2], 2, 1, 2, [], 'Oberarm liegt ganz auf, unten nicht hart durchstrecken.'),
+  U('0594', 'Wadenheben sitzend', 'Waden', 'waden', 'Waden', '', [12], 3, 2.5, 5, [], 'Unten voll dehnen, oben kurz halten.'),
+  U('9819', 'Hängendes Knieheben', 'Bauch', 'bauch', 'Bauch', 'Seitlicher Bauch,Unterarme', [17], 3, 0, 0, [1], 'Ohne Schwung, das Becken rollt oben ein.'),
+  U('0598', 'Adduktion an der Maschine', 'Innenschenkel', 'abd', 'Innenschenkel', '', [15], 3, 2.5, 5, [], 'Knie kontrolliert zusammenführen, langsam öffnen.')
 ]
 export const UE: Record<string, Uebung> = Object.fromEntries(UEBUNGEN.map(u => [u.id, u]))
 

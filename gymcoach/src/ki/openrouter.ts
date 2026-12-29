@@ -78,7 +78,7 @@ export function frage(q: Anfrage, daten: () => Daten, buchen: (v: Daten['verbrau
     if (rest <= 0) throw new KiFehler('limit', 'Dein Limit fürs Denken ist erreicht. Dein Plan läuft nach festen Regeln weiter.')
     const m = waehleModell(await modelle(), d.einst.modell, q.a, d.einst.extra)
     if (!m) throw new KiFehler('modell', 'Keins der vorgesehenen Modelle ist bei OpenRouter verfügbar.')
-    const p = preis(m), zeichen = q.nachrichten.reduce((s, n) => s + (typeof n.content === 'string' ? n.content.length : JSON.stringify(n.content).replace(/data:image[^"]+/g, '').length + 4500), 0)
+    const p = preis(m), zeichen = q.nachrichten.reduce((s, n) => s + (typeof n.content === 'string' ? n.content.length : JSON.stringify(n.content).replace(/data:image[^"]+/g, '').length + 4500 * n.content.filter(c => 'image_url' in c).length), 0)
     const ein = zeichen / 3 * p.e, { effort, platz } = DENKEN[q.a]
     for (let runde = 0; ; runde++) {
       const uebrig = frei(daten(), 'T') - ein, max = Math.min(q.max + platz * (runde + 1), p.a ? Math.floor(uebrig / p.a) : Infinity)
