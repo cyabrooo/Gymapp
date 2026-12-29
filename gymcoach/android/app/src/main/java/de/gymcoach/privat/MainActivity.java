@@ -16,10 +16,13 @@ import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowManager;
+import android.webkit.RenderProcessGoneDetail;
+import android.webkit.WebView;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import com.getcapacitor.BridgeActivity;
+import com.getcapacitor.WebViewListener;
 
 /** Bildschirm der App. Die Sperre liegt hier und nicht in der Weboberfläche: Sie greift, bevor diese etwas zeigt. */
 public class MainActivity extends BridgeActivity {
@@ -28,6 +31,7 @@ public class MainActivity extends BridgeActivity {
     private View vorhang;
     private boolean fragt;
     private long wegSeit, geoeffnet;
+    private static long neuGeladen;
 
     static SharedPreferences schutz(Context c) { return c.getSharedPreferences("schutz", MODE_PRIVATE); }
     static boolean moeglich(Context c) { return ((KeyguardManager) c.getSystemService(KEYGUARD_SERVICE)).isDeviceSecure(); }
@@ -39,8 +43,16 @@ public class MainActivity extends BridgeActivity {
         fenster();
         super.onCreate(b);
         // Nur im Testbau: Die fertige APK ist nicht debuggable, dort bleibt das aus
-        if ((getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) android.webkit.WebView.setWebContentsDebuggingEnabled(true);
+        if ((getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) WebView.setWebContentsDebuggingEnabled(true);
         getBridge().getWebView().getSettings().setMediaPlaybackRequiresUserGesture(false);
+        // Beendet Android nur den Anzeigeprozess (etwa bei wenig Speicher), stürzt sonst die ganze App ab. Der Stand liegt schon auf der Platte.
+        getBridge().addWebViewListener(new WebViewListener() {
+            @Override public boolean onRenderProcessGone(WebView w, RenderProcessGoneDetail d) {
+                long jetzt = SystemClock.elapsedRealtime();
+                if (neuGeladen > 0 && jetzt - neuGeladen < 20_000) finish(); else { neuGeladen = jetzt; recreate(); }
+                return true;
+            }
+        });
         if (soll()) sperren();
     }
 
